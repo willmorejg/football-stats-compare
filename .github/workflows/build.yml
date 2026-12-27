@@ -20,13 +20,13 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install
-        run: uv sync --locked
+        run: uv sync --locked --no-build
       - name: Lint
         run: |
-          uv run ruff check
-          uv run ruff format --check
+          uv run --locked --no-build ruff check
+          uv run --locked --no-build ruff format --check
       - name: Mocked tests with coverage
-        run: uv run pytest --cov --cov-report=term --cov-report=xml
+        run: uv run --locked --no-build pytest --cov --cov-report=term --cov-report=xml
       - name: Cache SonarQube packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
