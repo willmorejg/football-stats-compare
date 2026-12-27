@@ -134,6 +134,7 @@ Checked 2026-12-27:
 | pytest-cov | Coverage | MIT |
 | coverage | Coverage (used by pytest-cov) | Apache-2.0 |
 | SonarQube Cloud | Code quality | Hosted commercial service, not open source; free for public repositories on the OSS plan |
+| GitHub Copilot CLI | Updates documentation | Proprietary, not open source; included in the free Copilot plan, with a usage allowance |
 | GitHub Actions | Runs the scan | Hosted service; standard runners are free for public repositories |
 | nflverse data | Data source | CC-BY-4.0; requires credit |
 | scikit-learn | Logistic regression | BSD-3-Clause |
@@ -177,6 +178,13 @@ Every public function in `services/` has a mocked unit test, and a live test whe
 - Quality gate: the default "Sonar way", which requires 80% coverage on new code. `pytest` separately enforces 85% overall
 - The access token is the GitHub repository secret `SONAR_TOKEN`; never commit it
 
+### Documentation
+
+- The `update-docs` skill maintains the documents in `docs/`, except this spec, which people maintain
+- Documents: business requirements, architecture, sequence diagrams, database schema and support guide; others are added when there is something to put in them
+- Runs in a git pre-commit hook on the staged changes, and as a full review from a manual GitHub workflow
+- The workflow needs the repository secret `COPILOT_GITHUB_TOKEN`: a fine-grained token with only the "Copilot Requests" permission
+
 ## Milestones
 
 1. Scaffold: uv project; pytest, ruff and the 85% coverage check passing; SonarQube scan working
@@ -211,3 +219,4 @@ Every public function in `services/` has a mocked unit test, and a live test whe
 | 2026-12-27 | Mocked tests run in a git pre-push hook | Project owner's choice, for now |
 | 2026-12-27 | Add scikit-learn | Provides logistic regression |
 | 2026-12-27 | Use SonarQube's default quality gate (80% on new code) | Project owner's choice; `pytest` still enforces 85% overall |
+| 2026-12-27 | Documentation maintained by a Copilot skill in a pre-commit hook | Project owner's choice |

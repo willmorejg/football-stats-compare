@@ -18,7 +18,7 @@ Full spec: docs/spec.md. Read it before starting a new feature.
 ## Commands
 
 - Install: `uv sync`
-- Turn on the pre-push hook, once per clone: `git config core.hooksPath .githooks`
+- Turn on the git hooks, once per clone: `git config core.hooksPath .githooks`
 - Test (mocked, with coverage): `uv run pytest --cov`
 - Live tests, ad hoc only: `uv run pytest -m live --no-cov`
 - Lint and format: `uv run ruff check --fix && uv run ruff format`
@@ -37,7 +37,10 @@ Some of these are still planned:
 - `src/football_stats_compare/cli.py`: command line entry point
 - `tests/unit/`: mocked tests, with saved source responses in `tests/fixtures/`
 - `tests/live/`: tests against the real source
+- `.githooks/pre-commit`: updates `docs/` with the `update-docs` skill (skip once with `SKIP_DOCS=1`)
 - `.githooks/pre-push`: lint and mocked tests before each push
+- `.github/skills/update-docs/`: Copilot skill that creates and updates the documents in `docs/`
+- `.github/workflows/docs.yml`: runs the same skill as a full review, started by hand
 - `.github/workflows/build.yml`: the same checks, then the SonarQube scan
 - `data/`: downloaded and generated data; never commit it
 

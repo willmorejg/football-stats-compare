@@ -1,0 +1,47 @@
+name: Update docs
+# Full documentation review, started by hand from the Actions tab. Changes go to
+# the docs/update branch, ready for a pull request.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: update-docs
+
+jobs:
+  update-docs:
+    name: Update docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # to push the docs/update branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Copilot CLI
+        run: npm install --global --ignore-scripts @github/copilot@1.0.129
+      - name: Run the update-docs skill
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: .github/skills/update-docs/scripts/run.sh full | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Push changes to the docs/update branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git add docs
+          if git diff --cached --quiet; then
+            echo "Documentation is up to date." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.hooksPath /dev/null
+          git commit -m "Update documentation"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/docs/update
+          echo "[Open a pull request](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...docs/update?expand=1)" >> "$GITHUB_STEP_SUMMARY"

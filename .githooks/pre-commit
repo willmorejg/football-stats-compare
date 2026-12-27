@@ -1,0 +1,40 @@
+#!/bin/sh
+# Updates docs/ with the update-docs skill when a commit changes the project.
+# If the documents change, the commit stops so they can be reviewed first.
+# Skip once with: SKIP_DOCS=1 git commit
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+
+[ -z "${SKIP_DOCS:-}" ] || exit 0
+
+staged() {
+  git diff --cached "$@" -- src pyproject.toml docs/spec.md .githooks .github
+}
+if staged --quiet; then exit 0; fi
+
+# Do not review the same change twice, such as when committing the new documents.
+marker=$(git rev-parse --git-path update-docs-reviewed)
+change=$(staged | sha256sum)
+if [ -f "$marker" ] && [ "$(cat "$marker")" = "$change" ]; then exit 0; fi
+
+if ! command -v copilot >/dev/null 2>&1; then
+  echo "pre-commit: Copilot CLI not found; documentation was not checked." >&2
+  exit 0
+fi
+
+docs_state() {
+  find docs -type f -exec sha256sum {} + | sort
+}
+before=$(docs_state)
+echo "pre-commit: checking documentation, this can take a few minutes..."
+if ! .github/skills/update-docs/scripts/run.sh staged; then
+  echo "pre-commit: Copilot failed; documentation was not fully checked." >&2
+  # Fall through: a partial update must still be reviewed.
+  failed=1
+fi
+[ -n "${failed:-}" ] || echo "$change" >"$marker"
+
+if [ "$before" != "$(docs_state)" ]; then
+  echo "pre-commit: docs/ was updated. Review it, git add docs, and commit again." >&2
+  exit 1
+fi
