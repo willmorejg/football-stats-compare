@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+
+# Test and lint output
+.coverage
+coverage.xml
+.pytest_cache/
+.ruff_cache/
+.scannerwork/
+
+# Downloaded and generated data
+/data/
+*.duckdb
+*.duckdb.wal
+
+# Secrets
+.env

@@ -1,0 +1,213 @@
+# football-stats-compare: spec
+
+Status: draft. `TODO(...)` marks an undecided item.
+
+## Purpose
+
+- Problem: ingest NFL stats and compare two teams to predict the outcome of a game before it is played
+- Users: single
+- Success looks like: predicts winners more accurately than always picking the home team (see Evaluation)
+
+## Scope
+
+In scope for v1:
+
+- Sport: American football
+- Level: NFL
+- Games: regular season and playoffs
+- Seasons covered: 1999 to current
+- What is compared: team vs team, using per-game team stats
+- Result: predicted winner and win probability
+
+Out of scope for v1:
+
+- Live scores and in-game predictions
+- Player vs player comparison (planned for v2)
+- Predicted points for each team (candidate for v2)
+- Injuries and weather
+
+## Features
+
+### 1. Ingest stats
+
+Load games and team stats from the source into storage.
+
+- [ ] Loads one season, or a range of seasons, with one command
+- [ ] Re-running a load creates no duplicates
+- [ ] Reports rows that are missing or malformed
+- [ ] Every team stat row joins to a game, or is reported
+
+### 2. Predict a game
+
+Compare two teams and predict the winner.
+
+- Input: home team, away team, and the date or week; option for a neutral site
+- Output: predicted winner, win probability, and the stats compared
+- [ ] Uses only games played before the one being predicted
+- [ ] The stats shown match a hand-checked example
+- [ ] Unknown team names give a clear error
+- [ ] Missing stats show as missing, not as zero
+
+### 3. Evaluate
+
+Run the prediction over past games and report how well it did.
+
+- [ ] Reports accuracy and Brier score next to the baseline
+- [ ] Reports the number of games, ties excluded
+
+## Interface
+
+CLI. Planned commands:
+
+- `football-stats-compare ingest --seasons 1999-2026`
+- `football-stats-compare predict --home KC --away BUF --season 2026 --week 10`
+- `football-stats-compare evaluate --seasons 2023-2025`
+
+## Data source
+
+Checked 2026-12-27.
+
+- Source: nflverse, https://github.com/nflverse/nflverse-data/releases
+- Datasets: `schedules` (games and scores) and `stats_team` (`stats_team_week_<season>`, one row per team per game)
+- Coverage: 1999 to the current season, regular season and playoffs
+- Access: public download, no API key. Download the Parquet files to `data/` and read them with DuckDB
+- Licence: CC-BY 4.0, so credit nflverse if results are published
+- Update frequency: both datasets are updated during the season; see https://status.nflverse.com
+
+Known issues to handle in ingest:
+
+- **Team abbreviations differ.** `stats_team` uses current ones for every season (`LA`, `LAC`, `LV`); `schedules` uses the ones from that time (`STL`, `SD`, `OAK`). Join on `game_id` plus the mapped team.
+- **Some zeros mean "not recorded".** For example, `passing_air_yards` and `def_qb_hits` are zero in nearly every 2003 row. Load these as missing.
+- **1999 has gaps.** `1999_01_BAL_STL` and `1999_09_PHI_CAR` do not have the expected two team rows, and at least one row has a blank team.
+
+## Data model
+
+| Table | One row per | Key columns |
+|---|---|---|
+| `teams` | franchise | `team_id` (current abbreviation), `name` |
+| `team_aliases` | historical abbreviation | `alias`, `team_id` |
+| `games` | game | `game_id`, `season`, `game_type`, `week`, `game_date`, `home_team_id`, `away_team_id`, `home_score`, `away_score`, `neutral_site`, `home_rest`, `away_rest` |
+| `team_game_stats` | team, game | `game_id`, `team_id`, stats from the source |
+
+- Granularity: per game. Season figures are calculated from earlier games, never loaded as totals.
+- Aliases: `STL` to `LA`, `SD` to `LAC`, `OAK` to `LV`
+
+## Comparison rules
+
+- Method: logistic regression on the difference between the two teams' stats
+- Stats compared: points, passing and rushing EPA (expected points added), turnovers, sacks and penalty yards; each for and against
+- Normalisation: per-game averages
+- Games counted: season to date
+- Early season, when a team has few or no games: carry over last season. TODO(how many games before last season stops counting, and how it is weighted)
+- First season loaded (1999): has no earlier season, so use it only as carry-over, not for training
+- Home advantage: included, except at neutral sites
+- Rest days: included, as the difference between the two teams
+- Ties: excluded from training and evaluation
+
+## Evaluation
+
+- Test seasons: 2023 to 2025, not used for training or for choosing stats
+- Baseline: always pick the home team, 54.9% correct over those seasons (855 games, 1 tie excluded, neutral sites included)
+- Pass: accuracy above the baseline on the test seasons
+- Also report: Brier score, which measures how good the probabilities are
+
+## Storage
+
+- DuckDB + Parquet: simplest, no services to run
+- Location: `data/` in the project, not committed
+
+## Licensing
+
+- This project: Apache-2.0 (see `LICENSE`)
+- Dependencies (including indirect ones), tools, data and services: open source, or at least free with no payment or subscription
+- Check the licence before adding anything, and record it here
+
+Checked 2026-12-27:
+
+| Item | Used for | Licence |
+|---|---|---|
+| Python | Language | PSF-2.0 |
+| uv | Project management | MIT or Apache-2.0 |
+| DuckDB | Storage | MIT |
+| pytest | Tests | MIT |
+| ruff | Lint and format | MIT |
+| pytest-cov | Coverage | MIT |
+| coverage | Coverage (used by pytest-cov) | Apache-2.0 |
+| SonarQube Cloud | Code quality | Hosted commercial service, not open source; free for public repositories on the OSS plan |
+| GitHub Actions | Runs the scan | Hosted service; standard runners are free for public repositories |
+| nflverse data | Data source | CC-BY-4.0; requires credit |
+| scikit-learn | Logistic regression | BSD-3-Clause |
+
+## Engineering standards
+
+### Design patterns
+
+Use a pattern where code would otherwise pick behaviour with several `if` statements. Planned uses:
+
+| Pattern | Where |
+|---|---|
+| Strategy | Prediction methods, so logistic regression and the home-team baseline are interchangeable |
+| Chain of Responsibility | Ingest checks: missing rows, blank teams, team mapping, zeros that mean "not recorded" |
+| Command | CLI commands: `ingest`, `predict`, `evaluate` |
+
+A single guard clause stays an `if`.
+
+### Constants
+
+- Used by one class: a constant on that class
+- Used by several: `constants.py`. Python loads a module once, so it acts as the singleton
+
+### Tests
+
+Every public function in `services/` has a mocked unit test, and a live test where possible.
+
+| Type | Runs | Uses |
+|---|---|---|
+| Mocked | Automatically: git pre-push hook, and GitHub Actions before the SonarQube scan | Mocks and saved fixtures, no network |
+| Live | Ad hoc, by hand | The real nflverse files |
+
+- Coverage: 85% or higher across the project, from mocked tests only. A lower result fails the run
+
+### SonarQube
+
+- Service: SonarQube Cloud, organization `willmorejg`, project key `willmorejg_football-stats-compare`
+- Plan: OSS, free for public repositories, so the GitHub repository must stay public
+- Runs from GitHub Actions on pushes to `main` and on pull requests
+- Coverage comes from the `coverage.xml` report that pytest-cov writes
+- Quality gate: the default "Sonar way", which requires 80% coverage on new code. `pytest` separately enforces 85% overall
+- The access token is the GitHub repository secret `SONAR_TOKEN`; never commit it
+
+## Milestones
+
+1. Scaffold: uv project; pytest, ruff and the 85% coverage check passing; SonarQube scan working
+2. Ingest one season from the source, then all seasons
+3. Predict one game end to end from the CLI
+4. Evaluate against the baseline on the test seasons
+
+## Decisions
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-26 | Sport is American football | Project owner's choice |
+| 2026-12-27 | NFL only, single user | Project owner's choice |
+| 2026-12-27 | v1 predicts pregame winners from team stats; players move to v2 | Keeps v1 small |
+| 2026-12-27 | nflverse, 1999 onward | Free, no key, covers games and team stats |
+| 2026-12-27 | Per-game data | Season totals would leak later results into predictions |
+| 2026-12-27 | DuckDB + Parquet | Simplest, no services to run |
+| 2026-12-27 | CLI | Smallest interface for a single user |
+| 2026-12-27 | Python 3.14 | Installed locally; 3.10 is end of life; DuckDB supports it |
+| 2026-12-27 | Read nflverse Parquet files directly, without `nflreadpy` | One less dependency |
+| 2026-12-27 | Logistic regression | Simple, and gives a win probability |
+| 2026-12-27 | Compare points, EPA, turnovers, sacks and penalties | Small set covering scoring, efficiency and mistakes |
+| 2026-12-27 | Count the season to date | Reflects the current team |
+| 2026-12-27 | Carry over last season for early games | Allows predictions from week 1 |
+| 2026-12-27 | Include rest days | Already in the source data |
+| 2026-12-27 | License the project under Apache-2.0 | Project owner's choice; MIT also acceptable |
+| 2026-12-27 | Everything used is open source, or at least free of charge | Project owner's choice |
+| 2026-12-27 | Design patterns instead of long `if` chains | Project owner's choice |
+| 2026-12-27 | Constants live on the class, or in `constants.py` when shared | Project owner's choice |
+| 2026-12-27 | Mocked tests automated, live tests ad hoc, 85% coverage minimum | Project owner's choice |
+| 2026-12-27 | SonarQube Cloud, run from GitHub Actions | Project owner's choice; free for public repositories |
+| 2026-12-27 | Mocked tests run in a git pre-push hook | Project owner's choice, for now |
+| 2026-12-27 | Add scikit-learn | Provides logistic regression |
+| 2026-12-27 | Use SonarQube's default quality gate (80% on new code) | Project owner's choice; `pytest` still enforces 85% overall |

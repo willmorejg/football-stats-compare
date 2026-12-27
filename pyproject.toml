@@ -1,0 +1,45 @@
+[project]
+name = "football-stats-compare"
+version = "0.1.0"
+description = "Compares NFL teams on per-game stats to predict the winner of a game"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = [
+    "duckdb>=2.0.1",
+    "scikit-learn>=1.10.0",
+]
+
+[project.scripts]
+football-stats-compare = "football_stats_compare.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers -m 'not live'"
+markers = ["live: uses the real data source; run by hand with -m live --no-cov"]
+
+[tool.coverage.run]
+source = ["football_stats_compare"]
+relative_files = true
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+
+[tool.ruff.lint]
+# PLR2004 flags hard-coded values; ANN requires type hints
+extend-select = ["ANN", "B", "I", "PLR2004", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+]
