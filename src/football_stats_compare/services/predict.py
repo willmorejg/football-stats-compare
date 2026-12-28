@@ -1,6 +1,7 @@
 """Predicts the winner of one game."""
 
 from collections.abc import Callable
+from dataclasses import replace
 
 from football_stats_compare.compare.schedule import GameTime
 from football_stats_compare.compare.strategies import (

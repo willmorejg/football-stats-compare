@@ -91,3 +91,24 @@ def test_unreadable_file_is_reported(tmp_path: Path) -> None:
 
     with pytest.raises(SourceError, match="could not read"):
         source.games(1999)
+
+
+def test_reads_quarterbacks_and_their_plays(tmp_path: Path, urlopen: Mock) -> None:
+    source = NflverseSource(tmp_path)
+    source.refresh()
+
+    data = source.quarterbacks(1999)
+
+    names = {qb.player_id: qb.name for qb in data.quarterbacks}
+    game = next(g for g in source.games(1999) if g.game_id == "1999_01_ARI_PHI")
+    starter = next(
+        row
+        for row in data.games
+        if (row.game_id, row.player_id) == (game.game_id, game.home_qb_id)
+    )
+    assert names[starter.player_id] == "Doug Pederson"
+    assert starter.plays > 0
+    assert starter.epa is not None
+    # Everyone listed is a quarterback; the fixture also has running backs
+    assert {row.player_id for row in data.games} <= names.keys()
+    assert all(row.plays > 0 for row in data.games)

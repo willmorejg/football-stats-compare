@@ -270,3 +270,57 @@ def test_evaluate_needs_every_season(database: Mock) -> None:
 
     with pytest.raises(MissingDataError, match="2025, 2026"):
         service.evaluate(2024, 2026)
+
+
+def test_predict_names_the_scheduled_starters(database: Mock) -> None:
+    prediction = PredictionService(database).predict("BUF", "KC", WEEK_5)
+
+    assert (prediction.home_qb.name, prediction.home_qb.assumed) == (
+        "Josh Allen",
+        False,
+    )
+    assert prediction.away_qb.name == "Pat Mahomes"
+    assert prediction.away_qb.rating > prediction.home_qb.rating
+
+
+def test_predict_assumes_the_previous_starter(database: Mock) -> None:
+    prediction = PredictionService(database).predict(
+        "KC", "BUF", GameDay(date(2025, 1, 26))
+    )
+
+    assert (prediction.home_qb.name, prediction.home_qb.assumed) == (
+        "Pat Mahomes",
+        True,
+    )
+
+
+def test_quarterback_rating_moves_with_him_to_another_team(database: Mock) -> None:
+    service = PredictionService(database)
+
+    swapped = service.predict(
+        "BUF", "KC", WEEK_5, home_qb="pat mahomes", away_qb="Josh Allen"
+    )
+
+    usual = service.predict("BUF", "KC", WEEK_5)
+    assert swapped.home_qb == usual.away_qb
+    assert swapped.away_qb == usual.home_qb
+    assert swapped.comparisons == usual.comparisons
+
+
+def test_predict_rejects_an_unknown_quarterback(database: Mock) -> None:
+    service = PredictionService(database)
+
+    with pytest.raises(UnknownPlayerError, match="0 quarterbacks are named 'Nobody'"):
+        service.predict("BUF", "KC", WEEK_5, home_qb="Nobody")
+
+
+def test_seasons_stored_without_quarterbacks_must_be_loaded_again(
+    database: Mock,
+) -> None:
+    database.qb_games.return_value = [
+        row for row in database.qb_games.return_value if row.game_id > "2023"
+    ]
+    games = database.games()
+
+    with pytest.raises(MissingDataError, match="2021 to 2022; ingest them again"):
+        load_comparer(database, games)
