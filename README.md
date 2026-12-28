@@ -9,13 +9,9 @@ is played, with a win probability.
 
 ## Status
 
-Early development. The project is set up, but it cannot load data or make
-predictions yet.
-
-- [x] Project setup, tests and code scanning
-- [ ] Load NFL games and team stats, 1999 to current
-- [ ] Predict the winner of one game
-- [ ] Measure accuracy against always picking the home team
+Version 1 works from the command line. On the 2023 to 2025 seasons, which it did
+not learn from, it picked the winner in 64.4% of games. Always picking the home
+team gets 54.9%.
 
 See [docs/spec.md](docs/spec.md) for the full plan.
 
@@ -30,6 +26,29 @@ cd football-stats-compare
 uv sync
 uv run football-stats-compare --version
 ```
+
+## Use
+
+Download the data first. All seasons take a few seconds and about 10 MB:
+
+```bash
+uv run football-stats-compare ingest --seasons 1999-2026
+```
+
+Predict a game by week, or by date:
+
+```bash
+uv run football-stats-compare predict --home KC --away BUF --season 2026 --week 10
+```
+
+Check the accuracy on past seasons:
+
+```bash
+uv run football-stats-compare evaluate --seasons 2023-2025
+```
+
+Run `ingest` again for the current season to pick up new results. More examples
+are in the [support guide](docs/support.md).
 
 ## Development
 
@@ -49,7 +68,7 @@ git config core.hooksPath .githooks
 | Task | Command |
 |---|---|
 | Mocked tests with coverage (85% minimum) | `uv run pytest --cov` |
-| Live tests, run by hand (none yet) | `uv run pytest -m live --no-cov` |
+| Live tests, run by hand | `uv run pytest -m live --no-cov` |
 | Full documentation review | `.github/skills/update-docs/scripts/run.sh full` |
 | Lint and format | `uv run ruff check --fix && uv run ruff format` |
 
@@ -57,9 +76,9 @@ Coding conventions are in [CLAUDE.md](CLAUDE.md).
 
 ## Data
 
-The project will use data from [nflverse](https://github.com/nflverse/nflverse-data),
-licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). No NFL
-data is stored in this repository.
+The project uses data from [nflverse](https://github.com/nflverse/nflverse-data),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The only
+data in this repository is a small sample for tests in `tests/fixtures/`.
 
 This project is not affiliated with or endorsed by the NFL or nflverse.
 

@@ -32,10 +32,10 @@ Out of scope for v1:
 
 Load games and team stats from the source into storage.
 
-- [ ] Loads one season, or a range of seasons, with one command
-- [ ] Re-running a load creates no duplicates
-- [ ] Reports rows that are missing or malformed
-- [ ] Every team stat row joins to a game, or is reported
+- [x] Loads one season, or a range of seasons, with one command
+- [x] Re-running a load creates no duplicates
+- [x] Reports rows that are missing or malformed
+- [x] Every team stat row joins to a game, or is reported
 
 ### 2. Predict a game
 
@@ -43,32 +43,39 @@ Compare two teams and predict the winner.
 
 - Input: home team, away team, and the date or week; option for a neutral site
 - Output: predicted winner, win probability, and the stats compared
-- [ ] Uses only games played before the one being predicted
-- [ ] The stats shown match a hand-checked example
-- [ ] Unknown team names give a clear error
-- [ ] Missing stats show as missing, not as zero
+- [x] Uses only games played before the one being predicted
+- [x] The stats shown match a hand-checked example
+- [x] Unknown team names give a clear error
+- [x] Missing stats show as missing, not as zero
 
 ### 3. Evaluate
 
 Run the prediction over past games and report how well it did.
 
-- [ ] Reports accuracy and Brier score next to the baseline
-- [ ] Reports the number of games, ties excluded
+- [x] Reports accuracy and Brier score next to the baseline
+- [x] Reports the number of games, ties excluded
 
 ## Interface
 
-CLI. Planned commands:
+CLI. Commands:
 
 - `football-stats-compare ingest --seasons 1999-2026`
 - `football-stats-compare predict --home KC --away BUF --season 2026 --week 10`
 - `football-stats-compare evaluate --seasons 2023-2025`
+
+Options:
+
+- `predict` takes `--date 2027-02-14` instead of `--season` and `--week`, and `--neutral` for a neutral site
+- Teams can be given as a current abbreviation, an old one or a full name
+- `--data-dir` changes where data is kept; the default is `data`
+- A game on the schedule uses its real site and rest days. A made-up game assumes equal rest
 
 ## Data source
 
 Checked 2026-12-27.
 
 - Source: nflverse, https://github.com/nflverse/nflverse-data/releases
-- Datasets: `schedules` (games and scores) and `stats_team` (`stats_team_week_<season>`, one row per team per game)
+- Datasets: `teams` (names), `schedules` (games and scores) and `stats_team` (`stats_team_week_<season>`, one row per team per game)
 - Coverage: 1999 to the current season, regular season and playoffs
 - Access: public download, no API key. Download the Parquet files to `data/` and read them with DuckDB
 - Licence: CC-BY 4.0, so credit nflverse if results are published
@@ -78,7 +85,9 @@ Known issues to handle in ingest:
 
 - **Team abbreviations differ.** `stats_team` uses current ones for every season (`LA`, `LAC`, `LV`); `schedules` uses the ones from that time (`STL`, `SD`, `OAK`). Join on `game_id` plus the mapped team.
 - **Some zeros mean "not recorded".** For example, `passing_air_yards` and `def_qb_hits` are zero in nearly every 2003 row. Load these as missing.
-- **1999 has gaps.** `1999_01_BAL_STL` and `1999_09_PHI_CAR` do not have the expected two team rows, and at least one row has a blank team.
+- **Some games have no stats.** `1999_01_BAL_STL`, `2000_03_SD_KC` and `2000_06_BUF_MIA` have no team rows. `1999_09_PHI_CAR` has an extra row with a blank team. Their scores still count.
+
+The stats loaded so far have no false zeros. The check guards against them if more stats are added.
 
 ## Data model
 
@@ -90,7 +99,7 @@ Known issues to handle in ingest:
 | `team_game_stats` | team, game | `game_id`, `team_id`, stats from the source |
 
 - Granularity: per game. Season figures are calculated from earlier games, never loaded as totals.
-- Aliases: `STL` to `LA`, `SD` to `LAC`, `OAK` to `LV`
+- Aliases: `STL` and `LAR` to `LA`, `SD` to `LAC`, `OAK` to `LV`
 
 ## Comparison rules
 
@@ -98,10 +107,12 @@ Known issues to handle in ingest:
 - Stats compared: points, passing and rushing EPA (expected points added), turnovers, sacks and penalty yards; each for and against
 - Normalisation: per-game averages
 - Games counted: season to date
-- Early season, when a team has few or no games: carry over last season. TODO(how many games before last season stops counting, and how it is weighted)
+- Early season, when a team has few or no games: carry over last season. Its weight falls evenly from 100% before the first game to zero after 8 games
 - First season loaded (1999): has no earlier season, so use it only as carry-over, not for training
 - Home advantage: included, except at neutral sites
 - Rest days: included, as the difference between the two teams
+- Missing stats: averages skip them. If a team has no value at all, the stat is shown as missing and favours neither team
+- Learning: only from seasons before the one being predicted or tested
 - Ties: excluded from training and evaluation
 
 ## Evaluation
@@ -111,10 +122,18 @@ Known issues to handle in ingest:
 - Pass: accuracy above the baseline on the test seasons
 - Also report: Brier score, which measures how good the probabilities are
 
+Result on 2026-12-28:
+
+| Method | Accuracy | Brier score (lower is better) |
+|---|---|---|
+| Logistic regression | 64.4% | 0.2190 |
+| Always the home team | 54.9% | 0.2478 |
+
 ## Storage
 
 - DuckDB + Parquet: simplest, no services to run
 - Location: `data/` in the project, not committed
+- Tests use a small sample of 1999 data in `tests/fixtures/`, which is committed with credit to nflverse
 
 ## Licensing
 
@@ -143,11 +162,11 @@ Checked 2026-12-27:
 
 ### Design patterns
 
-Use a pattern where code would otherwise pick behaviour with several `if` statements. Planned uses:
+Use a pattern where code would otherwise pick behaviour with several `if` statements. Uses:
 
 | Pattern | Where |
 |---|---|
-| Strategy | Prediction methods, so logistic regression and the home-team baseline are interchangeable |
+| Strategy | Prediction methods, so logistic regression and the home-team baseline are interchangeable; ways to give a game's time, by week or by date |
 | Chain of Responsibility | Ingest checks: missing rows, blank teams, team mapping, zeros that mean "not recorded" |
 | Command | CLI commands: `ingest`, `predict`, `evaluate` |
 
@@ -192,6 +211,8 @@ Every public function in `services/` has a mocked unit test, and a live test whe
 3. Predict one game end to end from the CLI
 4. Evaluate against the baseline on the test seasons
 
+All four are done.
+
 ## Decisions
 
 | Date | Decision | Why |
@@ -220,3 +241,5 @@ Every public function in `services/` has a mocked unit test, and a live test whe
 | 2026-12-27 | Add scikit-learn | Provides logistic regression |
 | 2026-12-27 | Use SonarQube's default quality gate (80% on new code) | Project owner's choice; `pytest` still enforces 85% overall |
 | 2026-12-27 | Documentation maintained by a Copilot skill in a pre-commit hook | Project owner's choice |
+| 2026-12-28 | Last season fades out over 8 games | Best of 1 to 16 when tested on 2010-2022: 64.8% correct, against 64.0% for 4 games. The test seasons were not used |
+| 2026-12-28 | Learn only from seasons before the one predicted | Same rule for predictions and evaluation, so the measured accuracy applies to both |

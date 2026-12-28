@@ -17,70 +17,45 @@ The system ingests NFL team stats from nflverse, stores them in DuckDB, and uses
 
 ## Components
 
-Only the command line entry point exists so far. Everything marked **Planned** follows the layout in [CLAUDE.md](../CLAUDE.md).
+```mermaid
+flowchart TD
+    cli[cli.py and commands.py] --> services[services/]
+    services --> ingest[ingest/]
+    services --> storage[storage/]
+    services --> compare[compare/]
+    ingest --> nflverse[(nflverse)]
+    storage --> duckdb[(DuckDB file)]
+```
 
-### CLI Layer (`cli.py`)
+| Component | Responsibility |
+|---|---|
+| `cli.py` | Builds the parser, runs the chosen command, turns expected errors into a message and exit code 1 |
+| `commands.py` | One class for each command: its options, the service it runs and how the result is printed |
+| `services/ingest.py` | Loads seasons: download, check, store, report |
+| `services/predict.py` | Finds the teams and the game, then predicts the winner |
+| `services/evaluate.py` | Predicts past seasons and scores the result next to the baseline |
+| `services/training.py` | Builds training examples; used by predict and evaluate |
+| `ingest/source.py` | Downloads the nflverse Parquet files and reads them with DuckDB |
+| `ingest/checks.py` | Corrects and reports problems in a season's data |
+| `storage/database.py` | Creates the tables, replaces a season in one transaction, reads games and stats |
+| `compare/features.py` | Averages each team's earlier games and calculates the differences. Does no I/O |
+| `compare/schedule.py` | Says when a game is played, by week or by date |
+| `compare/strategies.py` | Prediction methods: logistic regression and the home-team baseline |
+| `compare/scoring.py` | Accuracy and Brier score |
+| `models.py`, `errors.py`, `constants.py` | Data, errors and constants shared by the layers |
 
-- **Purpose**: Entry point for all user commands
-- **Responsibility**: Parse arguments, delegate to services, format output for the user
-- **Commands planned**: `ingest`, `predict`, `evaluate`
-- **Status**: Scaffolded with `--version` and help; other commands added as services complete
+### Keeping later results out of predictions
 
-### Storage Layer (`storage/`)
-
-- **Purpose**: Read and write tables from/to DuckDB
-- **Tables**:
-  - `teams`: current franchise names and IDs
-  - `team_aliases`: historical team abbreviations (e.g. `STL` → `LA`)
-  - `games`: one row per game, with schedule, scores and rest days
-  - `team_game_stats`: one row per team per game, with all stats from the source
-- **Responsibility**: Create the tables, write loaded data without duplicates, read stats for a prediction
-- **Status**: Planned
-
-### Service Layer (`services/`)
-
-- **Purpose**: One service for each feature: ingest, predict and evaluate
-- **Responsibility**: Called by the CLI; coordinates the ingest, storage and compare packages
-- **Status**: Planned
-
-### Ingest (`ingest/`)
-
-- **Purpose**: Fetch and load games and team stats from nflverse
-- **Responsibility**: Download Parquet files to `data/`, check them, report issues
-- **Data quality checks** (Chain of Responsibility pattern):
-  - Team abbreviations differ: `stats_team` uses current ones; `schedules` uses historical ones. Join on `game_id` plus mapping.
-  - Some zeros mean "not recorded": e.g., `passing_air_yards` and `def_qb_hits` in 2003. Load as missing.
-  - 1999 has gaps: missing rows and blank teams. Report them.
-- **Status**: Planned
-
-### Comparison (`compare/`)
-
-- **Purpose**: Compare two teams and predict the winner
-- **Responsibility**: Calculate per-game averages and differences, run the prediction method. It does no I/O; the service passes the stats in
-- **Status**: Planned
-
-### Prediction Strategies (in `compare/`)
-
-- **Purpose**: Encapsulate different prediction methods
-- **Implementations**:
-  - Logistic regression on stat differences (see [Comparison rules](spec.md#comparison-rules))
-  - Home team baseline (for evaluation reference)
-- **Pattern**: Strategy, so methods are interchangeable
-- **Status**: Planned
-
-### Evaluation (in `services/`)
-
-- **Purpose**: Run predictions over past games and report accuracy
-- **Responsibility**: Predict each game from 2023–2025, compare to actual outcomes, calculate metrics
-- **Status**: Planned
+- `TeamHistory` only averages games dated before the one being predicted.
+- Prediction methods only learn from seasons before that game's season.
 
 ## Design Patterns
 
 | Pattern | Use |
 |---|---|
-| **Strategy** | Prediction methods (logistic regression, baseline). Different algorithms are interchangeable. |
-| **Chain of Responsibility** | Ingest checks (team mapping, missing rows, zeros that mean "not recorded"). Each check is independent. |
-| **Command** | CLI commands (`ingest`, `predict`, `evaluate`). Each is a request object. |
+| **Strategy** | Prediction methods (`PredictionStrategy`) and ways to give a game's time (`GameTime`). Each can be swapped without changing the services. |
+| **Chain of Responsibility** | Ingest checks (`IngestCheck`): blank teams, team mapping, rows without a game, duplicates, zeros that mean "not recorded", missing values, missing rows. Each handles one problem and passes the season on. |
+| **Command** | CLI commands (`ingest`, `predict`, `evaluate`), listed in `COMMANDS`. |
 
 A single guard clause stays an `if`.
 

@@ -38,7 +38,7 @@ uv run football-stats-compare --help
 uv run football-stats-compare --version
 ```
 
-### Ingest (Planned)
+### Ingest
 
 Load games and team stats from nflverse (1999 to current season):
 
@@ -50,9 +50,11 @@ uv run football-stats-compare ingest --seasons 2026
 uv run football-stats-compare ingest --seasons 1999-2026
 ```
 
-Data is downloaded to `data/` and stored in DuckDB.
+Downloads go to `data/raw/` and the database is `data/football.duckdb`. Use `--data-dir` with any command to keep them elsewhere. Loading a season again replaces it, so run this for the current season to pick up new results.
 
-### Predict (Planned)
+The report lists problems in the source. These are expected: `1999_01_BAL_STL`, `1999_09_PHI_CAR`, `2000_03_SD_KC` and `2000_06_BUF_MIA`.
+
+### Predict
 
 Compare two teams to predict the winner of an upcoming game:
 
@@ -60,11 +62,17 @@ Compare two teams to predict the winner of an upcoming game:
 uv run football-stats-compare predict --home KC --away BUF --season 2026 --week 10
 ```
 
-Predicting by date and choosing a neutral site are also planned; their options are not named yet.
+Use a date instead of a week, or a neutral site:
+
+```bash
+uv run football-stats-compare predict --home KC --away BUF --date 2027-02-14 --neutral
+```
+
+Teams can be a current abbreviation, an old one such as `OAK`, or a full name in quotes.
 
 Output: predicted winner, win probability, and stats used for comparison.
 
-### Evaluate (Planned)
+### Evaluate
 
 Run predictions over past games and measure accuracy:
 
@@ -99,7 +107,7 @@ uv run pytest -k "version"
 
 ### Run live tests (network required, ad hoc only)
 
-There are none yet. Live tests will fetch real data from nflverse. They are skipped by default and run only when explicitly requested:
+Live tests fetch real data from nflverse. They are skipped by default and run only when explicitly requested:
 
 ```bash
 uv run pytest -m live --no-cov
@@ -121,6 +129,17 @@ uv run ruff format
 Both are run automatically in the `pre-push` git hook before each push.
 
 ## Troubleshooting
+
+### Errors from the commands
+
+| Message | What to do |
+|---|---|
+| `no data has been loaded; run ingest first` | Run `ingest`, or check `--data-dir` |
+| `no results loaded for: ...` or `no games loaded for season ...` | Ingest those seasons |
+| `no earlier games for one of the teams ...` | Ingest that season and the one before it |
+| `not enough earlier games to learn from` | Ingest more seasons before the one you want; `1999-2026` loads them all |
+| `could not download ...` | Check the connection and https://status.nflverse.com. The previous file is kept |
+| `could not open the database` | Close other programs using `data/football.duckdb`. If it is damaged, delete it and ingest again |
 
 ### "pre-commit: Copilot CLI not found"
 
