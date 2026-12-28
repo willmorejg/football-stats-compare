@@ -34,7 +34,7 @@ The system loads games and team stats from nflverse into storage.
 - Reports rows that are missing or malformed
 - Every team stat row joins to a game, or is reported
 
-Status: Planned
+Status: Done
 
 ### BR-2: Predict the winner of a game
 
@@ -47,7 +47,7 @@ The system compares two teams' stats and predicts the winner.
 - Unknown team names give a clear error
 - Missing stats show as missing, not as zero
 
-Status: Planned
+Status: Done
 
 ### BR-3: Evaluate prediction accuracy
 
@@ -57,7 +57,7 @@ The system runs the prediction over past games and reports how well it performed
 - Reports the number of games, ties excluded
 - Uses games from 2023–2025 for testing, with no games from those seasons in training
 
-Status: Planned
+Status: Done
 
 ## Constraints
 
@@ -65,10 +65,8 @@ Status: Planned
 - nflverse data is CC-BY-4.0: credit nflverse if results are published
 - The GitHub repository stays public, which the free SonarQube Cloud plan requires
 
-## Open Questions
-
-- How many games must a team play before last season's stats stop counting, and how are they weighted? See [Comparison rules](spec.md#comparison-rules).
-
 ## Success Criteria
 
 The prediction accuracy exceeds the baseline (always picking the home team, 54.9% over 2023–2025 games).
+
+Status: Met. The model is correct in 64.4% of those games; see [Evaluation](spec.md#evaluation).

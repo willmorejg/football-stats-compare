@@ -21,6 +21,7 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-markers -m 'not live'"
+filterwarnings = ["error"]
 markers = ["live: uses the real data source; run by hand with -m live --no-cov"]
 
 [tool.coverage.run]

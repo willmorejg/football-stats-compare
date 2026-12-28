@@ -1,6 +1,8 @@
 # Database Schema
 
-Status: **Planned**. No tables exist yet. Column types and the stat columns are proposals based on [the data model](spec.md#data-model) and the source files.
+The tables are in `data/football.duckdb`. `storage/database.py` creates them.
+
+Foreign keys below show how the tables join. The database does not enforce them; the ingest checks drop and report rows that do not match.
 
 ## ER Diagram
 
@@ -73,7 +75,7 @@ Historical team abbreviations, mapped to current identities.
 
 **Source**: nflverse data issues documented in [spec.md#data-source](spec.md#data-source)  
 **Examples**: `STL` → `LA`, `SD` → `LAC`, `OAK` → `LV`  
-**Notes**: Used to join `games` and `team_game_stats` when their abbreviations differ.
+**Notes**: `LAR` is also included, another abbreviation for the Rams. Ingest applies these before storing, so every table uses current abbreviations. `predict` uses them to accept old names.
 
 ### `games`
 
@@ -112,8 +114,8 @@ One row per team per game: offensive and defensive statistics.
 | `penalty_yards` | int | | Penalty yards committed |
 
 **Source**: nflverse `stats_team_week_<season>` datasets  
-**Notes**: 
-- Some zeros mean "not recorded", not "zero value". For example, `passing_air_yards` and `def_qb_hits` are zero in nearly every 2003 row. These are loaded as NULL (missing).
+**Notes**:
+- A missing value is stored as NULL. If at least 95% of a season's rows are zero for a stat, the zeros are treated as "not recorded" and stored as NULL.
 - Points come from `games`.
 - Stats "against" a team come from the opponent's row for the same `game_id`, so they are not stored twice.
-- 1999 has gaps: missing rows and blank teams. Ingest reports them.
+- Three games have no rows here, and ingest reports them. See [Data source](spec.md#data-source).

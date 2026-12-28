@@ -22,18 +22,18 @@ Full spec: docs/spec.md. Read it before starting a new feature.
 - Test (mocked, with coverage): `uv run pytest --cov`
 - Live tests, ad hoc only: `uv run pytest -m live --no-cov`
 - Lint and format: `uv run ruff check --fix && uv run ruff format`
-- Run: `uv run football-stats-compare <command>` (only `--version` so far; planned
-  commands are in docs/spec.md)
+- Run: `uv run football-stats-compare <command>` (`ingest`, `predict`,
+  `evaluate`; examples are in docs/support.md)
 
 ## Layout
-
-Some of these are still planned:
 
 - `src/football_stats_compare/services/`: service layer; one service per feature, called by the CLI
 - `src/football_stats_compare/ingest/`: fetch and load raw data
 - `src/football_stats_compare/storage/`: read and write tables
 - `src/football_stats_compare/compare/`: comparison and prediction logic, no I/O
 - `src/football_stats_compare/constants.py`: constants shared by more than one class
+- `src/football_stats_compare/models.py`, `errors.py`: data and errors shared by the layers
+- `src/football_stats_compare/commands.py`: one class for each CLI command
 - `src/football_stats_compare/cli.py`: command line entry point
 - `tests/unit/`: mocked tests, with saved source responses in `tests/fixtures/`
 - `tests/live/`: tests against the real source
