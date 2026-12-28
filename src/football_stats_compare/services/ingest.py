@@ -8,6 +8,7 @@ from football_stats_compare.errors import SourceError
 from football_stats_compare.ingest.checks import build_checks
 from football_stats_compare.models import (
     Game,
+    QbData,
     SeasonBatch,
     SeasonReport,
     Team,
@@ -31,6 +32,9 @@ class Source(Protocol):
     def team_stats(self, season: int) -> list[TeamGameStats]:
         """Read one season's team stats."""
 
+    def quarterbacks(self, season: int) -> QbData:
+        """Read one season's quarterbacks and their games."""
+
 
 class IngestService:
     """Fetches, checks and stores games and team stats."""
@@ -49,7 +53,9 @@ class IngestService:
             games = self._source.games(season)
             if not games:
                 raise SourceError(f"the source has no games for season {season}")
-            batch = SeasonBatch(season, games, self._source.team_stats(season))
+            stats = self._source.team_stats(season)
+            qbs = self._source.quarterbacks(season)
+            batch = SeasonBatch(season, games, stats, qbs.quarterbacks, qbs.games)
             checks.handle(batch)
             self._database.save_season(batch)
             yield SeasonReport(

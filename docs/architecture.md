@@ -34,11 +34,13 @@ flowchart TD
 | `services/ingest.py` | Loads seasons: download, check, store, report |
 | `services/predict.py` | Finds the teams and the game, then predicts the winner |
 | `services/evaluate.py` | Predicts past seasons and scores the result next to the baseline |
-| `services/training.py` | Builds training examples; used by predict and evaluate |
+| `services/training.py` | Loads the histories and builds training examples; used by predict and evaluate |
 | `ingest/source.py` | Downloads the nflverse Parquet files and reads them with DuckDB |
 | `ingest/checks.py` | Corrects and reports problems in a season's data |
 | `storage/database.py` | Creates the tables, replaces a season in one transaction, reads games and stats |
 | `compare/features.py` | Averages each team's earlier games and calculates the differences. Does no I/O |
+| `compare/quarterbacks.py` | Rates each starter on his own earlier plays, and finds a team's previous starter. Does no I/O |
+| `compare/matchups.py` | Combines the team and quarterback histories into the numbers a prediction method sees |
 | `compare/schedule.py` | Says when a game is played, by week or by date |
 | `compare/strategies.py` | Prediction methods: logistic regression and the home-team baseline |
 | `compare/scoring.py` | Accuracy and Brier score |
@@ -46,7 +48,7 @@ flowchart TD
 
 ### Keeping later results out of predictions
 
-- `TeamHistory` only averages games dated before the one being predicted.
+- `TeamHistory` and `QuarterbackHistory` only use games dated before the one being predicted.
 - Prediction methods only learn from seasons before that game's season.
 
 ## Design Patterns
@@ -54,7 +56,7 @@ flowchart TD
 | Pattern | Use |
 |---|---|
 | **Strategy** | Prediction methods (`PredictionStrategy`) and ways to give a game's time (`GameTime`). Each can be swapped without changing the services. |
-| **Chain of Responsibility** | Ingest checks (`IngestCheck`): blank teams, team mapping, rows without a game, duplicates, zeros that mean "not recorded", missing values, missing rows. Each handles one problem and passes the season on. |
+| **Chain of Responsibility** | Ingest checks (`IngestCheck`): blank teams, team mapping, rows without a game, duplicates, zeros that mean "not recorded", missing values, wrong starters, missing rows. Each handles one problem and passes the season on. |
 | **Command** | CLI commands (`ingest`, `predict`, `evaluate`), listed in `COMMANDS`. |
 
 A single guard clause stays an `if`.

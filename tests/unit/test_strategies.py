@@ -14,7 +14,7 @@ from football_stats_compare.errors import MissingDataError
 
 
 def example(difference: float, home_won: bool) -> Example:
-    return Example(Features((difference,), 0.0, 1.0), home_won)
+    return Example(Features((difference,), 0.0, 1.0, 0.0), home_won)
 
 
 EXAMPLES = [
@@ -40,8 +40,8 @@ def test_logistic_regression_favours_the_better_team() -> None:
     strategy = LogisticRegressionStrategy()
     strategy.fit(EXAMPLES)
 
-    better = strategy.home_win_probability(Features((3.0,), 0.0, 1.0))
-    worse = strategy.home_win_probability(Features((-3.0,), 0.0, 1.0))
+    better = strategy.home_win_probability(Features((3.0,), 0.0, 1.0, 0.0))
+    worse = strategy.home_win_probability(Features((-3.0,), 0.0, 1.0, 0.0))
 
     assert 0 < worse < 0.5 < better < 1
 
@@ -50,8 +50,8 @@ def test_order_of_teams_does_not_matter_at_a_neutral_site() -> None:
     strategy = LogisticRegressionStrategy()
     strategy.fit(EXAMPLES)
 
-    one_way = strategy.home_win_probability(Features((3.0,), 2.0, 0.0))
-    other_way = strategy.home_win_probability(Features((-3.0,), -2.0, 0.0))
+    one_way = strategy.home_win_probability(Features((3.0,), 2.0, 0.0, 0.0))
+    other_way = strategy.home_win_probability(Features((-3.0,), -2.0, 0.0, 0.0))
 
     assert one_way + other_way == pytest.approx(1)
 

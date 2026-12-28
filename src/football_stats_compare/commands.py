@@ -9,7 +9,13 @@ from typing import Final
 from football_stats_compare.compare.schedule import GameDay, GameTime, GameWeek
 from football_stats_compare.constants import AGAINST_SUFFIX, FIRST_SEASON
 from football_stats_compare.ingest.source import NflverseSource
-from football_stats_compare.models import Evaluation, Prediction, Score, SeasonReport
+from football_stats_compare.models import (
+    Evaluation,
+    Prediction,
+    QbSummary,
+    Score,
+    SeasonReport,
+)
 from football_stats_compare.services.evaluate import EvaluationService
 from football_stats_compare.services.ingest import IngestService
 from football_stats_compare.services.predict import PredictionService
@@ -117,6 +123,8 @@ class PredictCommand(Command):
         parser.add_argument(
             "--neutral", action="store_true", help="play at a neutral site"
         )
+        parser.add_argument("--home-qb", help="home starter, if not the scheduled one")
+        parser.add_argument("--away-qb", help="away starter, if not the scheduled one")
         parser.set_defaults(usage_error=parser.error)
 
     def execute(self, options: argparse.Namespace) -> None:
@@ -126,7 +134,12 @@ class PredictCommand(Command):
         when: GameTime = options.date or GameWeek(options.season, options.week)
         with self.open_database(options) as database:
             prediction = PredictionService(database).predict(
-                options.home, options.away, when, options.neutral
+                options.home,
+                options.away,
+                when,
+                options.neutral,
+                home_qb=options.home_qb,
+                away_qb=options.away_qb,
             )
         print(self._describe(prediction))
 
@@ -141,6 +154,10 @@ class PredictCommand(Command):
             f"{away.name} at {home.name}, {matchup.game_date} ({site})",
             f"Predicted winner: {winner}",
             "",
+            "Starting quarterback, rated in expected points added per play",
+            cls._starter(home.team_id, prediction.home_qb),
+            cls._starter(away.team_id, prediction.away_qb),
+            "",
             f"{heading:<32}{home.team_id:>9}{away.team_id:>9}",
         ]
         lines += [
@@ -149,6 +166,12 @@ class PredictCommand(Command):
             for stat in prediction.comparisons
         ]
         return "\n".join(lines)
+
+    @staticmethod
+    def _starter(team_id: str, starter: QbSummary) -> str:
+        note = "  (assumed: previous starter)" if starter.assumed else ""
+        name = starter.name or "unknown"
+        return f"{team_id:<5}{name:<27}{starter.rating:>+9.3f}{note}"
 
     @staticmethod
     def _label(stat: str) -> str:

@@ -8,10 +8,10 @@ import duckdb
 import pytest
 
 from football_stats_compare.errors import StorageError
-from football_stats_compare.models import SeasonBatch
+from football_stats_compare.models import QbGame, SeasonBatch
 from football_stats_compare.storage.database import Database
 
-from .builders import TEAMS, make_game, make_stats
+from .builders import QUARTERBACKS, TEAMS, make_game, make_stats
 
 
 @pytest.fixture
@@ -89,3 +89,28 @@ def test_unreadable_database_is_reported(tmp_path: Path) -> None:
 
     with pytest.raises(StorageError, match="could not open"):
         Database(path)
+
+
+def test_quarterbacks_are_replaced_with_their_season(database: Database) -> None:
+    game = make_game(qbs=("mahomes", "allen"))
+    kept = QbGame(game.game_id, "allen", 40, None)
+    for rows in ([kept, QbGame(game.game_id, "mahomes", 30, 5.0)], [kept]):
+        database.save_season(SeasonBatch(2024, [game], [], QUARTERBACKS, rows))
+
+    assert database.games() == [game]
+    assert database.quarterbacks() == QUARTERBACKS
+    assert database.qb_games() == [kept]
+
+
+def test_database_from_before_quarterbacks_is_upgraded(tmp_path: Path) -> None:
+    path = tmp_path / "football.duckdb"
+    with Database(path) as database:
+        database.save_season(batch())
+    with duckdb.connect(str(path)) as connection:
+        connection.execute("ALTER TABLE games DROP COLUMN home_qb_id")
+        connection.execute("ALTER TABLE games DROP COLUMN away_qb_id")
+        connection.execute("DROP TABLE qb_games")
+
+    with Database(path) as database:
+        assert database.games() == [make_game()]
+        assert database.qb_games() == []

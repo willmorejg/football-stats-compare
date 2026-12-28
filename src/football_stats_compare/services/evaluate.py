@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 
-from football_stats_compare.compare.features import TeamHistory, build_features
 from football_stats_compare.compare.scoring import score
 from football_stats_compare.compare.strategies import (
     HomeTeamStrategy,
@@ -11,7 +10,7 @@ from football_stats_compare.compare.strategies import (
 )
 from football_stats_compare.errors import MissingDataError
 from football_stats_compare.models import Evaluation, Matchup, Score
-from football_stats_compare.services.training import training_examples
+from football_stats_compare.services.training import load_comparer, training_examples
 from football_stats_compare.storage.database import Database
 
 
@@ -41,18 +40,17 @@ class EvaluationService:
             seasons = ", ".join(str(season) for season in sorted(absent))
             raise MissingDataError(f"no results loaded for: {seasons}; ingest first")
 
-        history = TeamHistory(self._database.team_games())
+        comparer = load_comparer(self._database, games)
         decided = [game for game in completed if not game.is_tie]
         features = []
         home_wins = []
         for game in decided:
-            matchup = Matchup.from_game(game)
-            comparisons = history.compare(matchup)
-            if comparisons is not None:
-                features.append(build_features(matchup, comparisons))
+            comparison = comparer.compare(Matchup.from_game(game))
+            if comparison is not None:
+                features.append(comparison.features)
                 home_wins.append(game.home_won)
 
-        examples = training_examples(games, history, first_season)
+        examples = training_examples(games, comparer, first_season)
 
         def test(strategy: PredictionStrategy) -> Score:
             strategy.fit(examples)

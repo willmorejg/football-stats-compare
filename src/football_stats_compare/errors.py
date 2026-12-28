@@ -13,6 +13,10 @@ class UnknownTeamError(FootballStatsError):
     """A team name does not match any team."""
 
 
+class UnknownPlayerError(FootballStatsError):
+    """A name does not match any quarterback."""
+
+
 class InvalidMatchupError(FootballStatsError):
     """The two teams cannot play each other."""
 

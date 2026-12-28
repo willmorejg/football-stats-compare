@@ -14,7 +14,14 @@ from football_stats_compare.constants import (
     STORED_STATS,
 )
 from football_stats_compare.errors import StorageError
-from football_stats_compare.models import Game, SeasonBatch, Team, TeamGame
+from football_stats_compare.models import (
+    Game,
+    QbGame,
+    Quarterback,
+    SeasonBatch,
+    Team,
+    TeamGame,
+)
 
 
 class Database:
@@ -41,7 +48,22 @@ class Database:
             away_score INTEGER,
             neutral_site BOOLEAN NOT NULL,
             home_rest INTEGER,
-            away_rest INTEGER
+            away_rest INTEGER,
+            home_qb_id VARCHAR,
+            away_qb_id VARCHAR
+        );
+        ALTER TABLE games ADD COLUMN IF NOT EXISTS home_qb_id VARCHAR;
+        ALTER TABLE games ADD COLUMN IF NOT EXISTS away_qb_id VARCHAR;
+        CREATE TABLE IF NOT EXISTS quarterbacks (
+            player_id VARCHAR PRIMARY KEY,
+            name VARCHAR
+        );
+        CREATE TABLE IF NOT EXISTS qb_games (
+            game_id VARCHAR,
+            player_id VARCHAR,
+            plays INTEGER NOT NULL,
+            epa DOUBLE,
+            PRIMARY KEY (game_id, player_id)
         );
         CREATE TABLE IF NOT EXISTS team_game_stats (
             game_id VARCHAR,
@@ -58,11 +80,14 @@ class Database:
     GAME_TYPES: Final = (
         *("VARCHAR", "INTEGER", "VARCHAR", "INTEGER", "DATE", "VARCHAR", "VARCHAR"),
         *("INTEGER", "INTEGER", "BOOLEAN", "INTEGER", "INTEGER"),
+        *("VARCHAR", "VARCHAR"),
     )
     STATS_TYPES: Final = (
         *("VARCHAR", "VARCHAR", "DOUBLE", "DOUBLE"),
         *("INTEGER", "INTEGER", "INTEGER"),
     )
+    QB_TYPES: Final = ("VARCHAR", "VARCHAR")
+    QB_GAME_TYPES: Final = ("VARCHAR", "VARCHAR", "INTEGER", "DOUBLE")
     GAMES_QUERY: Final = "SELECT * FROM games ORDER BY game_date, game_id"
 
     def __init__(self, path: Path | str) -> None:
@@ -102,16 +127,22 @@ class Database:
                 *(game.game_id, game.season, game.game_type, game.week),
                 *(game.game_date, game.home_team_id, game.away_team_id),
                 *(game.home_score, game.away_score, game.neutral_site),
-                *(game.home_rest, game.away_rest),
+                *(game.home_rest, game.away_rest, game.home_qb_id, game.away_qb_id),
             )
             for game in batch.games
         ]
         stats = [(row.game_id, row.team_id, *row.values) for row in batch.stats]
+        quarterbacks = [(qb.player_id, qb.name) for qb in batch.quarterbacks]
+        qb_games = [
+            (row.game_id, row.player_id, row.plays, row.epa) for row in batch.qb_games
+        ]
         self._connection.begin()
         try:
             self._remove_stale(batch)
             self._upsert("games", self.GAME_TYPES, games)
             self._upsert("team_game_stats", self.STATS_TYPES, stats)
+            self._upsert("quarterbacks", self.QB_TYPES, quarterbacks)
+            self._upsert("qb_games", self.QB_GAME_TYPES, qb_games)
         except duckdb.Error:
             self._connection.rollback()
             raise
@@ -134,6 +165,20 @@ class Database:
         return [
             Game(*row) for row in self._connection.execute(self.GAMES_QUERY).fetchall()
         ]
+
+    def quarterbacks(self) -> list[Quarterback]:
+        """Read every quarterback."""
+        rows = self._connection.execute(
+            "SELECT player_id, name FROM quarterbacks ORDER BY player_id"
+        ).fetchall()
+        return [Quarterback(*row) for row in rows]
+
+    def qb_games(self) -> list[QbGame]:
+        """Read every quarterback's games."""
+        rows = self._connection.execute(
+            "SELECT game_id, player_id, plays, epa FROM qb_games"
+        ).fetchall()
+        return [QbGame(*row) for row in rows]
 
     def team_games(self) -> list[TeamGame]:
         """Read each team's completed games, with its own and opponent's stats."""
@@ -171,7 +216,16 @@ class Database:
     def _remove_stale(self, batch: SeasonBatch) -> None:
         """Remove rows of this season that the source no longer has."""
         stat_keys = [f"{row.game_id}/{row.team_id}" for row in batch.stats]
+        qb_keys = [f"{row.game_id}/{row.player_id}" for row in batch.qb_games]
         game_ids = [game.game_id for game in batch.games]
+        self._connection.execute(
+            """
+            DELETE FROM qb_games
+            WHERE game_id IN (SELECT game_id FROM games WHERE season = ?)
+              AND NOT list_contains(?::VARCHAR[], game_id || '/' || player_id)
+            """,
+            [batch.season, qb_keys],
+        )
         self._connection.execute(
             """
             DELETE FROM team_game_stats

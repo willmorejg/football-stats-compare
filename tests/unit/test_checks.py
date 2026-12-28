@@ -1,9 +1,9 @@
 """Tests for the ingest checks."""
 
 from football_stats_compare.ingest.checks import build_checks
-from football_stats_compare.models import Game, SeasonBatch, TeamGameStats
+from football_stats_compare.models import Game, QbGame, SeasonBatch, TeamGameStats
 
-from .builders import make_game, make_stats
+from .builders import QUARTERBACKS, make_game, make_stats
 
 TEAM_IDS = ["BUF", "KC", "LV"]
 GAME_ID = "2024_01_BUF_KC"
@@ -118,3 +118,36 @@ def test_ordinary_zeros_are_kept() -> None:
 
     assert sum(row.values[-1] == 0 for row in batch.stats) == 20
     assert messages == []
+
+
+def check_quarterbacks(game: Game, qb_games: list[QbGame]) -> tuple[Game, list[str]]:
+    stats = [make_stats(), make_stats(team="BUF")]
+    batch = SeasonBatch(2024, [game], stats, QUARTERBACKS, qb_games)
+    build_checks(TEAM_IDS).handle(batch)
+    return batch.games[0], [issue.message for issue in batch.issues]
+
+
+def test_listed_starter_without_plays_is_ignored() -> None:
+    game = make_game(qbs=("mahomes", "allen"))
+
+    checked, messages = check_quarterbacks(game, [QbGame(GAME_ID, "mahomes", 30, 5.0)])
+
+    assert (checked.home_qb_id, checked.away_qb_id) == ("mahomes", None)
+    assert messages == ["listed starter Josh Allen did not play"]
+
+
+def test_starters_are_kept_when_a_game_has_no_player_rows_or_is_unplayed() -> None:
+    unplayed = make_game(qbs=("mahomes", "allen"), score=(None, None))
+    without_rows = make_game(qbs=("mahomes", "allen"))
+
+    assert check_quarterbacks(without_rows, []) == (without_rows, [])
+    assert check_quarterbacks(unplayed, [QbGame(GAME_ID, "other", 1, 0.0)]) == (
+        unplayed,
+        [],
+    )
+
+
+def test_quarterback_rows_without_a_game_are_reported() -> None:
+    _, messages = check_quarterbacks(make_game(), [QbGame("no_game", "allen", 9, 1.0)])
+
+    assert messages == ["quarterback row allen has no game; skipped"]

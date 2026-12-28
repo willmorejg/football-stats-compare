@@ -18,3 +18,9 @@ coverage.xml
 
 # Secrets
 .env
+
+#Temporary files and directories
+*.tmp
+*.swp
+*.swo
+tmp/

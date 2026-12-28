@@ -99,8 +99,8 @@ def test_features_combine_differences_rest_and_site(
     matchup = Matchup("KC", "BUF", 2024, WEEK_2, neutral, rest_difference=3)
     comparisons = [StatComparison("a", 8.0, 5.0), StatComparison("b", None, 5.0)]
 
-    features = build_features(matchup, comparisons)
+    features = build_features(matchup, comparisons, 0.25)
 
     assert features.stat_differences == (3.0, None)
     assert not features.is_complete
-    assert features.as_vector() == [3.0, 0.0, 3.0, advantage]
+    assert features.as_vector() == [3.0, 0.0, 3.0, advantage, 0.25]

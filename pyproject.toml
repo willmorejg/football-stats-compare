@@ -1,7 +1,7 @@
 [project]
 name = "football-stats-compare"
 version = "0.1.0"
-description = "Compares NFL teams on per-game stats to predict the winner of a game"
+description = "Compares NFL teams and starting quarterbacks to predict the winner of a game"
 readme = "README.md"
 requires-python = ">=3.14"
 license = "Apache-2.0"

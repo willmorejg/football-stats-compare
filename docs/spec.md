@@ -16,13 +16,13 @@ In scope for v1:
 - Level: NFL
 - Games: regular season and playoffs
 - Seasons covered: 1999 to current
-- What is compared: team vs team, using per-game team stats
+- What is compared: team vs team, using per-game team stats and the starting quarterbacks
 - Result: predicted winner and win probability
 
 Out of scope for v1:
 
 - Live scores and in-game predictions
-- Player vs player comparison (planned for v2)
+- Players other than the starting quarterbacks (candidate for later)
 - Predicted points for each team (candidate for v2)
 - Injuries and weather
 
@@ -41,12 +41,13 @@ Load games and team stats from the source into storage.
 
 Compare two teams and predict the winner.
 
-- Input: home team, away team, and the date or week; option for a neutral site
-- Output: predicted winner, win probability, and the stats compared
+- Input: home team, away team, and the date or week; options for a neutral site and either starting quarterback
+- Output: predicted winner, win probability, the starting quarterbacks with their ratings, and the stats compared
 - [x] Uses only games played before the one being predicted
 - [x] The stats shown match a hand-checked example
 - [x] Unknown team names give a clear error
 - [x] Missing stats show as missing, not as zero
+- [x] A quarterback's rating follows him to a new team
 
 ### 3. Evaluate
 
@@ -66,6 +67,7 @@ CLI. Commands:
 Options:
 
 - `predict` takes `--date 2027-02-14` instead of `--season` and `--week`, and `--neutral` for a neutral site
+- `predict` takes `--home-qb` and `--away-qb`, a full name, to replace the scheduled starter
 - Teams can be given as a current abbreviation, an old one or a full name
 - `--data-dir` changes where data is kept; the default is `data`
 - A game on the schedule uses its real site and rest days. A made-up game assumes equal rest
@@ -75,7 +77,7 @@ Options:
 Checked 2026-12-27.
 
 - Source: nflverse, https://github.com/nflverse/nflverse-data/releases
-- Datasets: `teams` (names), `schedules` (games and scores) and `stats_team` (`stats_team_week_<season>`, one row per team per game)
+- Datasets: `teams` (names), `schedules` (games, scores and starting quarterbacks), `stats_team` (`stats_team_week_<season>`, one row per team per game) and `stats_player` (`stats_player_week_<season>`, one row per player per game)
 - Coverage: 1999 to the current season, regular season and playoffs
 - Access: public download, no API key. Download the Parquet files to `data/` and read them with DuckDB
 - Licence: CC-BY 4.0, so credit nflverse if results are published
@@ -86,6 +88,8 @@ Known issues to handle in ingest:
 - **Team abbreviations differ.** `stats_team` uses current ones for every season (`LA`, `LAC`, `LV`); `schedules` uses the ones from that time (`STL`, `SD`, `OAK`). Join on `game_id` plus the mapped team.
 - **Some zeros mean "not recorded".** For example, `passing_air_yards` and `def_qb_hits` are zero in nearly every 2003 row. Load these as missing.
 - **Some games have no stats.** `1999_01_BAL_STL`, `2000_03_SD_KC` and `2000_06_BUF_MIA` have no team rows. `1999_09_PHI_CAR` has an extra row with a blank team. Their scores still count.
+- **Some listed starters did not play.** 61 of about 15,000, such as Marcus Mariota for Washington in several 2024 games. Ingest reports them, and the previous starter is assumed.
+- **Some starters have the wrong name.** The ID is right, so names come from `stats_player`.
 
 The stats loaded so far have no false zeros. The check guards against them if more stats are added.
 
@@ -95,16 +99,22 @@ The stats loaded so far have no false zeros. The check guards against them if mo
 |---|---|---|
 | `teams` | franchise | `team_id` (current abbreviation), `name` |
 | `team_aliases` | historical abbreviation | `alias`, `team_id` |
-| `games` | game | `game_id`, `season`, `game_type`, `week`, `game_date`, `home_team_id`, `away_team_id`, `home_score`, `away_score`, `neutral_site`, `home_rest`, `away_rest` |
+| `games` | game | `game_id`, `season`, `game_type`, `week`, `game_date`, `home_team_id`, `away_team_id`, `home_score`, `away_score`, `neutral_site`, `home_rest`, `away_rest`, `home_qb_id`, `away_qb_id` |
 | `team_game_stats` | team, game | `game_id`, `team_id`, stats from the source |
+| `quarterbacks` | quarterback | `player_id`, `name` |
+| `qb_games` | quarterback, game | `game_id`, `player_id`, `plays`, `epa` |
 
 - Granularity: per game. Season figures are calculated from earlier games, never loaded as totals.
 - Aliases: `STL` and `LAR` to `LA`, `SD` to `LAC`, `OAK` to `LV`
 
 ## Comparison rules
 
-- Method: logistic regression on the difference between the two teams' stats
+- Method: logistic regression on the difference between the two teams' stats and quarterbacks
 - Stats compared: points, passing and rushing EPA (expected points added), turnovers, sacks and penalty yards; each for and against
+- Quarterbacks: each starter's own EPA per play (passes, sacks and runs), whichever team he played for
+  - Only his most recent 2,000 plays count, about three seasons
+  - Everyone starts at -0.15, below average. That counts as 100 plays, so it fades as he plays
+- Which quarterback: the one named by the user, else the scheduled starter, else the team's previous starter
 - Normalisation: per-game averages
 - Games counted: season to date
 - Early season, when a team has few or no games: carry over last season. Its weight falls evenly from 100% before the first game to zero after 8 games
@@ -126,8 +136,11 @@ Result on 2026-12-28:
 
 | Method | Accuracy | Brier score (lower is better) |
 |---|---|---|
-| Logistic regression | 64.4% | 0.2190 |
+| Logistic regression, with quarterbacks | 65.5% | 0.2165 |
+| Logistic regression, team stats only | 64.4% | 0.2190 |
 | Always the home team | 54.9% | 0.2478 |
+
+Evaluation uses the quarterback who actually started. Before a real game, a late change has to be given with `--home-qb` or `--away-qb`.
 
 ## Storage
 
@@ -243,3 +256,5 @@ All four are done.
 | 2026-12-27 | Documentation maintained by a Copilot skill in a pre-commit hook | Project owner's choice |
 | 2026-12-28 | Last season fades out over 8 games | Best of 1 to 16 when tested on 2010-2022: 64.8% correct, against 64.0% for 4 games. The test seasons were not used |
 | 2026-12-28 | Learn only from seasons before the one predicted | Same rule for predictions and evaluation, so the measured accuracy applies to both |
+| 2026-12-28 | Adjust for the starting quarterback | A team's past stats do not show that its quarterback changed. On 2010-2022, games with a new starter went from 64.1% to 65.6% correct |
+| 2026-12-28 | Rate quarterbacks on 2,000 recent plays, starting from -0.15 over 100 plays | Among the best Brier scores of the settings tried on 2010-2022; all of them beat team stats alone |

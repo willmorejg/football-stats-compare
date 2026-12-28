@@ -17,8 +17,8 @@ sequenceDiagram
     Source->>Source: download teams and schedule
     Service->>Database: save teams and aliases
     loop Each season
-        Service->>Source: games(season), team_stats(season)
-        Source-->>Service: games and stat rows
+        Service->>Source: games, team_stats, quarterbacks (season)
+        Source-->>Service: games, stat rows and quarterbacks
         Service->>Checks: handle(batch)
         Checks-->>Service: corrected batch, issues
         Service->>Database: replace the season in one transaction
@@ -35,22 +35,22 @@ sequenceDiagram
     participant CLI
     participant Service as PredictionService
     participant Database
-    participant History as TeamHistory
+    participant History as MatchupComparer
     participant Strategy as PredictionStrategy
 
     User->>CLI: predict --home KC --away BUF --season 2026 --week 10
     CLI->>Service: predict(home, away, when, neutral)
-    Service->>Database: teams, aliases, games, team games
+    Service->>Database: teams, aliases, games, team games, quarterbacks
     Database-->>Service: rows
-    Service->>Service: find the teams and the scheduled game
+    Service->>Service: find the teams, the scheduled game and any named quarterback
     Service->>History: compare(matchup)
-    Note over History: Only games before this one.<br/>Last season fades out over 8 games.
-    History-->>Service: averages for both teams
+    Note over History: Only games before this one.<br/>Last season fades out over 8 games.<br/>Starters are rated on their own plays.
+    History-->>Service: averages and starters for both teams
     Service->>Strategy: fit(games from earlier seasons)
     Service->>Strategy: home_win_probability(features)
     Strategy-->>Service: probability
     Service-->>CLI: prediction
-    CLI-->>User: print winner, probability and stats
+    CLI-->>User: print winner, probability, starters and stats
 ```
 
 ## CLI: Evaluate
@@ -61,16 +61,16 @@ sequenceDiagram
     participant CLI
     participant Service as EvaluationService
     participant Database
-    participant History as TeamHistory
+    participant History as MatchupComparer
     participant Strategy as PredictionStrategy
 
     User->>CLI: evaluate --seasons 2023-2025
     CLI->>Service: evaluate(2023, 2025)
-    Service->>Database: games, team games
+    Service->>Database: games, team games, quarterback games
     Database-->>Service: rows
     loop Each game, without ties
         Service->>History: compare(matchup)
-        History-->>Service: averages before that game
+        History-->>Service: averages and starters before that game
     end
     loop Logistic regression, then the home-team baseline
         Service->>Strategy: fit(games before 2023)
