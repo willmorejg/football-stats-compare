@@ -6,7 +6,7 @@ from unittest.mock import Mock, create_autospec
 
 import pytest
 
-from football_stats_compare.compare.features import TeamHistory
+from football_stats_compare.compare.matchups import MatchupComparer
 from football_stats_compare.compare.schedule import GameDay, GameWeek
 from football_stats_compare.compare.strategies import (
     HomeTeamStrategy,
@@ -17,16 +17,25 @@ from football_stats_compare.errors import (
     InvalidMatchupError,
     MissingDataError,
     SourceError,
+    UnknownPlayerError,
     UnknownTeamError,
 )
 from football_stats_compare.ingest.source import NflverseSource
+from football_stats_compare.models import QbData, QbGame
 from football_stats_compare.services.evaluate import EvaluationService
 from football_stats_compare.services.ingest import IngestService
 from football_stats_compare.services.predict import PredictionService
-from football_stats_compare.services.training import training_examples
+from football_stats_compare.services.training import load_comparer, training_examples
 from football_stats_compare.storage.database import Database
 
-from .builders import TEAMS, make_game, make_league, make_stats, make_team_game
+from .builders import (
+    QUARTERBACKS,
+    TEAMS,
+    make_game,
+    make_league,
+    make_stats,
+    make_team_game,
+)
 
 WEEK_5 = GameWeek(2024, 5)
 
@@ -34,11 +43,13 @@ WEEK_5 = GameWeek(2024, 5)
 @pytest.fixture
 def database() -> Mock:
     mock = create_autospec(Database, instance=True)
-    games, team_games = make_league(range(2021, 2025))
+    games, team_games, qb_games = make_league(range(2021, 2025))
     mock.teams.return_value = TEAMS
     mock.aliases.return_value = TEAM_ALIASES
     mock.games.return_value = games
     mock.team_games.return_value = team_games
+    mock.quarterbacks.return_value = QUARTERBACKS
+    mock.qb_games.return_value = qb_games
     return mock
 
 
@@ -50,6 +61,9 @@ def source() -> Mock:
     mock.team_stats.side_effect = lambda season: [
         make_stats(f"{season}_01_BUF_KC", team) for team in ("KC", "BUF", None)
     ]
+    mock.quarterbacks.side_effect = lambda season: QbData(
+        QUARTERBACKS, [QbGame(f"{season}_01_BUF_KC", "allen", 40, 2.0)]
+    )
     return mock
 
 
@@ -65,6 +79,7 @@ def test_ingest_checks_and_stores_each_season(source: Mock) -> None:
         (2023, 2),
         (2024, 2),
     ]
+    assert [len(batch.qb_games) for batch in saved] == [1, 1]
     assert [(item.season, item.games, item.stat_rows) for item in reports] == [
         (2023, 1, 2),
         (2024, 1, 2),
@@ -83,11 +98,12 @@ def test_ingest_rejects_a_season_without_games(source: Mock) -> None:
 
 
 def test_training_uses_only_earlier_seasons_and_skips_the_first() -> None:
-    games, team_games = make_league(range(2021, 2025), weeks=2)
+    games, team_games, qb_games = make_league(range(2021, 2025), weeks=2)
+    comparer = MatchupComparer.from_records(games, team_games, qb_games)
     tie = make_game(2022, 3, score=(20, 20))
     unplayed = make_game(2022, 4, score=(None, None))
 
-    examples = training_examples([*games, tie, unplayed], TeamHistory(team_games), 2024)
+    examples = training_examples([*games, tie, unplayed], comparer, 2024)
 
     # Two games each from 2022 and 2023
     assert len(examples) == 4
@@ -95,14 +111,13 @@ def test_training_uses_only_earlier_seasons_and_skips_the_first() -> None:
 
 def test_training_skips_games_without_complete_history() -> None:
     games = [make_game(2021), make_game(2022), make_game(2023)]
-    history = TeamHistory(
-        [
-            make_team_game("KC", 2022, games[1].game_date, None),
-            make_team_game("BUF", 2022, games[1].game_date, 1.0),
-        ]
-    )
+    team_games = [
+        make_team_game("KC", 2022, games[1].game_date, None),
+        make_team_game("BUF", 2022, games[1].game_date, 1.0),
+    ]
+    comparer = MatchupComparer.from_records(games, team_games, [])
 
-    assert training_examples(games, history, 2024) == []
+    assert training_examples(games, comparer, 2024) == []
 
 
 def test_predict_uses_the_schedule(database: Mock) -> None:
@@ -130,6 +145,11 @@ def test_predict_ignores_the_result_and_later_games(database: Mock) -> None:
     database.games.return_value = [
         replace(game, home_score=99, away_score=0) if game.game_date >= cutoff else game
         for game in database.games.return_value
+    ]
+
+    database.qb_games.return_value = [
+        replace(row, epa=-99.0) if row.game_id >= "2024_05" else row
+        for row in database.qb_games.return_value
     ]
 
     after = PredictionService(database).predict("BUF", "KC", WEEK_5)
@@ -243,3 +263,54 @@ def test_evaluate_learns_only_from_earlier_seasons(database: Mock) -> None:
 def test_evaluate_needs_every_season(database: Mock) -> None:
     with pytest.raises(MissingDataError, match="2025, 2026"):
         EvaluationService(database).evaluate(2024, 2026)
+
+
+def test_predict_names_the_scheduled_starters(database: Mock) -> None:
+    prediction = PredictionService(database).predict("BUF", "KC", WEEK_5)
+
+    assert (prediction.home_qb.name, prediction.home_qb.assumed) == (
+        "Josh Allen",
+        False,
+    )
+    assert prediction.away_qb.name == "Pat Mahomes"
+    assert prediction.away_qb.rating > prediction.home_qb.rating
+
+
+def test_predict_assumes_the_previous_starter(database: Mock) -> None:
+    prediction = PredictionService(database).predict(
+        "KC", "BUF", GameDay(date(2025, 1, 26))
+    )
+
+    assert (prediction.home_qb.name, prediction.home_qb.assumed) == (
+        "Pat Mahomes",
+        True,
+    )
+
+
+def test_quarterback_rating_moves_with_him_to_another_team(database: Mock) -> None:
+    service = PredictionService(database)
+
+    swapped = service.predict(
+        "BUF", "KC", WEEK_5, home_qb="pat mahomes", away_qb="Josh Allen"
+    )
+
+    usual = service.predict("BUF", "KC", WEEK_5)
+    assert swapped.home_qb == usual.away_qb
+    assert swapped.away_qb == usual.home_qb
+    assert swapped.comparisons == usual.comparisons
+
+
+def test_predict_rejects_an_unknown_quarterback(database: Mock) -> None:
+    with pytest.raises(UnknownPlayerError, match="0 quarterbacks are named 'Nobody'"):
+        PredictionService(database).predict("BUF", "KC", WEEK_5, home_qb="Nobody")
+
+
+def test_seasons_stored_without_quarterbacks_must_be_loaded_again(
+    database: Mock,
+) -> None:
+    database.qb_games.return_value = [
+        row for row in database.qb_games.return_value if row.game_id > "2023"
+    ]
+
+    with pytest.raises(MissingDataError, match="2021 to 2022; ingest them again"):
+        load_comparer(database, database.games.return_value)

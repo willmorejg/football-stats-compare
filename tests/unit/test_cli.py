@@ -15,6 +15,7 @@ from football_stats_compare.models import (
     IngestIssue,
     Matchup,
     Prediction,
+    QbSummary,
     Score,
     SeasonReport,
     StatComparison,
@@ -93,18 +94,25 @@ def test_predict_prints_the_winner_and_stats(
             StatComparison("passing_epa", 4.291, None),
             StatComparison("points_against", 0.0, 21.5),
         ),
+        home_qb=QbSummary("Pat Mahomes", 0.0661, assumed=False),
+        away_qb=QbSummary(None, -0.15, assumed=True),
     )
     with patch(f"{COMMANDS}.PredictionService") as service:
         service.return_value.predict.return_value = prediction
-        assert cli.main([*PREDICT, *arguments]) == 0
+        assert cli.main([*PREDICT, *arguments, "--home-qb", "Pat Mahomes"]) == 0
 
-    service.return_value.predict.assert_called_once_with("KC", "BUF", when, neutral)
+    service.return_value.predict.assert_called_once_with(
+        "KC", "BUF", when, neutral, home_qb="Pat Mahomes", away_qb=None
+    )
     lines = capsys.readouterr().out.splitlines()
     site = "neutral site" if neutral else "home field"
     assert lines[0] == f"Buffalo Bills at Kansas City Chiefs, 2026-11-12 ({site})"
     assert lines[1] == "Predicted winner: Buffalo Bills (53.1%)"
-    assert lines[4].split() == ["passing", "EPA", "4.29", "missing"]
-    assert lines[5].split() == ["opponents'", "points", "0.00", "21.50"]
+    assert lines[4].split() == ["KC", "Pat", "Mahomes", "+0.066"]
+    assert lines[5].split()[:3] == ["BUF", "unknown", "-0.150"]
+    assert "assumed" in lines[5]
+    assert lines[8].split() == ["passing", "EPA", "4.29", "missing"]
+    assert lines[9].split() == ["opponents'", "points", "0.00", "21.50"]
 
 
 def test_evaluate_prints_both_scores(capsys: pytest.CaptureFixture[str]) -> None:

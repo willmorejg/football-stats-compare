@@ -14,12 +14,12 @@ Single user, running from the command line.
 - Level: NFL
 - Games: regular season and playoffs
 - Seasons covered: 1999 to current
-- Comparison basis: team vs team, using per-game team stats
+- Comparison basis: team vs team, using per-game team stats and the starting quarterbacks
 - Result: predicted winner and win probability
 
 Out of scope for v1:
 - Live scores and in-game predictions
-- Player vs player comparison (planned for v2)
+- Players other than the starting quarterbacks
 - Predicted points for each team (candidate for v2)
 - Injuries and weather
 
@@ -59,6 +59,17 @@ The system runs the prediction over past games and reports how well it performed
 
 Status: Done
 
+### BR-4: Account for the starting quarterback
+
+The prediction reflects who starts at quarterback, not just how the team has done.
+
+- A quarterback's rating follows him to a new team
+- The scheduled starter is used, or the team's previous starter if none is listed
+- The user can name a different starter for either team
+- The output names both starters, and says when one is assumed
+
+Status: Done
+
 ## Constraints
 
 - Everything used is open source, or at least free with no payment or subscription
@@ -69,4 +80,4 @@ Status: Done
 
 The prediction accuracy exceeds the baseline (always picking the home team, 54.9% over 2023–2025 games).
 
-Status: Met. The model is correct in 64.4% of those games; see [Evaluation](spec.md#evaluation).
+Status: Met. The model is correct in 65.5% of those games; see [Evaluation](spec.md#evaluation).

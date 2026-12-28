@@ -13,6 +13,14 @@ class Team:
 
 
 @dataclass(frozen=True)
+class Quarterback:
+    """A player who has started or played at quarterback."""
+
+    player_id: str
+    name: str
+
+
+@dataclass(frozen=True)
 class Game:
     """One scheduled or completed game."""
 
@@ -28,6 +36,8 @@ class Game:
     neutral_site: bool
     home_rest: int | None
     away_rest: int | None
+    home_qb_id: str | None = None
+    away_qb_id: str | None = None
 
     @property
     def is_completed(self) -> bool:
@@ -66,6 +76,24 @@ class TeamGameStats:
 
 
 @dataclass(frozen=True)
+class QbGame:
+    """One quarterback's passes, sacks and runs in one game."""
+
+    game_id: str
+    player_id: str
+    plays: int
+    epa: float | None
+
+
+@dataclass(frozen=True)
+class QbData:
+    """One season of quarterbacks and their games."""
+
+    quarterbacks: list[Quarterback]
+    games: list[QbGame]
+
+
+@dataclass(frozen=True)
 class TeamGame:
     """One team's completed game. Stats follow the order of COMPARED_STATS."""
 
@@ -90,6 +118,8 @@ class SeasonBatch:
     season: int
     games: list[Game]
     stats: list[TeamGameStats]
+    quarterbacks: list[Quarterback] = field(default_factory=list)
+    qb_games: list[QbGame] = field(default_factory=list)
     issues: list[IngestIssue] = field(default_factory=list)
 
     def report(self, game_id: str, message: str) -> None:
@@ -117,6 +147,8 @@ class Matchup:
     game_date: date
     neutral_site: bool = False
     rest_difference: int = 0
+    home_qb_id: str | None = None
+    away_qb_id: str | None = None
 
     @classmethod
     def from_game(cls, game: Game) -> Matchup:
@@ -128,6 +160,8 @@ class Matchup:
             game_date=game.game_date,
             neutral_site=game.neutral_site,
             rest_difference=game.rest_difference,
+            home_qb_id=game.home_qb_id,
+            away_qb_id=game.away_qb_id,
         )
 
 
@@ -141,6 +175,24 @@ class StatComparison:
 
 
 @dataclass(frozen=True)
+class Starter:
+    """A starting quarterback, rated in expected points added per play."""
+
+    player_id: str | None
+    rating: float
+    assumed: bool
+
+
+@dataclass(frozen=True)
+class QbSummary:
+    """A starting quarterback as shown to the user."""
+
+    name: str | None
+    rating: float
+    assumed: bool
+
+
+@dataclass(frozen=True)
 class Prediction:
     """The predicted result of a game."""
 
@@ -150,6 +202,8 @@ class Prediction:
     winner: Team
     win_probability: float
     comparisons: tuple[StatComparison, ...]
+    home_qb: QbSummary
+    away_qb: QbSummary
 
 
 @dataclass(frozen=True)

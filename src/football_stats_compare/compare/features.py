@@ -19,6 +19,7 @@ class Features:
     stat_differences: tuple[float | None, ...]
     rest_difference: float
     home_advantage: float
+    qb_difference: float
 
     @property
     def is_complete(self) -> bool:
@@ -28,7 +29,12 @@ class Features:
     def as_vector(self) -> list[float]:
         """List the values. A missing difference favours neither team."""
         differences = [value or 0.0 for value in self.stat_differences]
-        return [*differences, self.rest_difference, self.home_advantage]
+        return [
+            *differences,
+            self.rest_difference,
+            self.home_advantage,
+            self.qb_difference,
+        ]
 
 
 class TeamHistory:
@@ -101,8 +107,10 @@ class TeamHistory:
         return weight * now + (1 - weight) * then
 
 
-def build_features(matchup: Matchup, comparisons: Sequence[StatComparison]) -> Features:
-    """Combine the stat comparison with rest and home advantage."""
+def build_features(
+    matchup: Matchup, comparisons: Sequence[StatComparison], qb_difference: float
+) -> Features:
+    """Combine the stat comparison with rest, home advantage and quarterbacks."""
     return Features(
         stat_differences=tuple(
             None if stat.home is None or stat.away is None else stat.home - stat.away
@@ -110,4 +118,5 @@ def build_features(matchup: Matchup, comparisons: Sequence[StatComparison]) -> F
         ),
         rest_difference=float(matchup.rest_difference),
         home_advantage=float(not matchup.neutral_site),
+        qb_difference=qb_difference,
     )

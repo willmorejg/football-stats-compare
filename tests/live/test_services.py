@@ -45,6 +45,26 @@ def test_predict_matches_published_scores(database: Database) -> None:
     assert 0.5 <= prediction.win_probability < 1
 
 
+def test_ratings_follow_quarterbacks_who_changed_teams(database: Database) -> None:
+    # Week 1 of 2025: Aaron Rodgers had moved from the Jets to Pittsburgh, and
+    # Justin Fields from Pittsburgh to the Jets.
+    service = PredictionService(database)
+    prediction = service.predict("NYJ", "PIT", GameWeek(2025, 1))
+    unchanged = service.predict(
+        "NYJ",
+        "PIT",
+        GameWeek(2025, 1),
+        home_qb="Aaron Rodgers",
+        away_qb="Justin Fields",
+    )
+
+    assert prediction.home_qb.name == "Justin Fields"
+    assert prediction.away_qb.name == "Aaron Rodgers"
+    assert not prediction.away_qb.assumed
+    assert prediction.away_qb.rating == unchanged.home_qb.rating
+    assert prediction.win_probability != unchanged.win_probability
+
+
 def test_evaluate_beats_the_baseline(database: Database) -> None:
     result = EvaluationService(database).evaluate(2025, 2025)
 

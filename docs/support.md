@@ -52,7 +52,7 @@ uv run football-stats-compare ingest --seasons 1999-2026
 
 Downloads go to `data/raw/` and the database is `data/football.duckdb`. Use `--data-dir` with any command to keep them elsewhere. Loading a season again replaces it, so run this for the current season to pick up new results.
 
-The report lists problems in the source. These are expected: `1999_01_BAL_STL`, `1999_09_PHI_CAR`, `2000_03_SD_KC` and `2000_06_BUF_MIA`.
+The report lists problems in the source. These are expected: `1999_01_BAL_STL`, `1999_09_PHI_CAR`, `2000_03_SD_KC` and `2000_06_BUF_MIA`. So are lines saying a listed starter did not play, mostly in 2024 and 2026.
 
 ### Predict
 
@@ -68,9 +68,15 @@ Use a date instead of a week, or a neutral site:
 uv run football-stats-compare predict --home KC --away BUF --date 2027-02-14 --neutral
 ```
 
+Scheduled starting quarterbacks are used. If none is announced, the output says it assumed the team's previous starter. Name another one to replace him:
+
+```bash
+uv run football-stats-compare predict --home JAX --away WAS --season 2026 --week 17 --away-qb "Marcus Mariota"
+```
+
 Teams can be a current abbreviation, an old one such as `OAK`, or a full name in quotes.
 
-Output: predicted winner, win probability, and stats used for comparison.
+Output: predicted winner, win probability, both starting quarterbacks with their ratings, and stats used for comparison.
 
 ### Evaluate
 
@@ -137,6 +143,8 @@ Both are run automatically in the `pre-push` git hook before each push.
 | `no data has been loaded; run ingest first` | Run `ingest`, or check `--data-dir` |
 | `no results loaded for: ...` or `no games loaded for season ...` | Ingest those seasons |
 | `no earlier games for one of the teams ...` | Ingest that season and the one before it |
+| `quarterbacks are missing for seasons ...` | The database is from an older version. Run `ingest --seasons 1999-2026` once |
+| `0 quarterbacks are named ...` | Use the full name, such as `"Patrick Mahomes"`. A quarterback who has never played or been listed as a starter is not known |
 | `not enough earlier games to learn from` | Ingest more seasons before the one you want; `1999-2026` loads them all |
 | `could not download ...` | Check the connection and https://status.nflverse.com. The previous file is kept |
 | `could not open the database` | Close other programs using `data/football.duckdb`. If it is damaged, delete it and ingest again |

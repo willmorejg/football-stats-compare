@@ -177,6 +177,49 @@ class MissingRowCheck(IngestCheck):
                 batch.report(game.game_id, f"stats are missing for {absent} team(s)")
 
 
+class UnmatchedQbCheck(IngestCheck):
+    """Removes quarterback rows that do not belong to a game."""
+
+    def apply(self, batch: SeasonBatch) -> None:
+        """Drop and report rows that cannot be joined to a game."""
+        game_ids = {game.game_id for game in batch.games}
+        for row in batch.qb_games:
+            if row.game_id not in game_ids:
+                batch.report(
+                    row.game_id, f"quarterback row {row.player_id} has no game; skipped"
+                )
+        batch.qb_games = [row for row in batch.qb_games if row.game_id in game_ids]
+
+
+class StarterCheck(IngestCheck):
+    """Ignores a listed starter who had no plays in a completed game."""
+
+    def apply(self, batch: SeasonBatch) -> None:
+        """Report wrong starters and leave them unknown."""
+        played = {(row.game_id, row.player_id) for row in batch.qb_games}
+        recorded = {row.game_id for row in batch.qb_games}
+        names = {qb.player_id: qb.name for qb in batch.quarterbacks}
+
+        def confirmed(game: Game, qb_id: str | None) -> str | None:
+            if qb_id is None or (game.game_id, qb_id) in played:
+                return qb_id
+            batch.report(
+                game.game_id, f"listed starter {names.get(qb_id, qb_id)} did not play"
+            )
+            return None
+
+        batch.games = [
+            replace(
+                game,
+                home_qb_id=confirmed(game, game.home_qb_id),
+                away_qb_id=confirmed(game, game.away_qb_id),
+            )
+            if game.is_completed and game.game_id in recorded
+            else game
+            for game in batch.games
+        ]
+
+
 def build_checks(team_ids: Collection[str]) -> IngestCheck:
     """Link the checks in the order they must run."""
     links = (
@@ -186,6 +229,8 @@ def build_checks(team_ids: Collection[str]) -> IngestCheck:
         DuplicateRowCheck,
         UnrecordedZeroCheck,
         MissingValueCheck,
+        UnmatchedQbCheck,
+        StarterCheck,
     )
     return reduce(
         lambda next_check, link: link(next_check), reversed(links), MissingRowCheck()

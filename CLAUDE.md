@@ -1,6 +1,6 @@
 # football-stats-compare
 
-Compares NFL teams on per-game stats to predict the winner of a game before it
+Compares NFL teams on per-game stats and starting quarterbacks to predict the winner of a game before it
 is played, with a win probability. Single user.
 
 Full spec: docs/spec.md. Read it before starting a new feature.

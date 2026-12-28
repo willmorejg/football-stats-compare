@@ -4,13 +4,13 @@
 [![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_football-stats-compare&metric=alert_status)](https://sonarcloud.io/dashboard?id=willmorejg_football-stats-compare)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_football-stats-compare&metric=coverage)](https://sonarcloud.io/dashboard?id=willmorejg_football-stats-compare)
 
-Compares NFL teams on per-game stats to predict the winner of a game before it
+Compares NFL teams on per-game stats and starting quarterbacks to predict the winner of a game before it
 is played, with a win probability.
 
 ## Status
 
 Version 1 works from the command line. On the 2023 to 2025 seasons, which it did
-not learn from, it picked the winner in 64.4% of games. Always picking the home
+not learn from, it picked the winner in 65.5% of games. Always picking the home
 team gets 54.9%.
 
 See [docs/spec.md](docs/spec.md) for the full plan.
@@ -29,7 +29,7 @@ uv run football-stats-compare --version
 
 ## Use
 
-Download the data first. All seasons take a few seconds and about 10 MB:
+Download the data first. All seasons take under a minute and about 30 MB:
 
 ```bash
 uv run football-stats-compare ingest --seasons 1999-2026
@@ -39,6 +39,13 @@ Predict a game by week, or by date:
 
 ```bash
 uv run football-stats-compare predict --home KC --away BUF --season 2026 --week 10
+```
+
+The scheduled starting quarterbacks are used, or each team's previous starter. To
+see what a change would mean, name one:
+
+```bash
+uv run football-stats-compare predict --home JAX --away WAS --season 2026 --week 17 --away-qb "Marcus Mariota"
 ```
 
 Check the accuracy on past seasons:
