@@ -76,8 +76,10 @@ def test_ingest_rejects_a_season_without_games(source: Mock) -> None:
     database = create_autospec(Database, instance=True)
     source.games.side_effect = lambda season: []
 
+    reports = IngestService(source, database).ingest([2030])
+
     with pytest.raises(SourceError, match="no games for season 2030"):
-        list(IngestService(source, database).ingest([2030]))
+        next(reports)
 
     database.save_season.assert_not_called()
 
@@ -204,15 +206,18 @@ def test_predict_explains_what_is_wrong(
     error: type[Exception],
     message: str,
 ) -> None:
+    service = PredictionService(database)
+
     with pytest.raises(error, match=message):
-        PredictionService(database).predict(home, away, when)
+        service.predict(home, away, when)
 
 
 def test_predict_needs_loaded_data(database: Mock) -> None:
     database.teams.return_value = []
+    service = PredictionService(database)
 
     with pytest.raises(MissingDataError, match="run ingest first"):
-        PredictionService(database).predict("BUF", "KC", WEEK_5)
+        service.predict("BUF", "KC", WEEK_5)
 
 
 def test_evaluate_scores_the_model_and_the_baseline(database: Mock) -> None:
@@ -241,5 +246,7 @@ def test_evaluate_learns_only_from_earlier_seasons(database: Mock) -> None:
 
 
 def test_evaluate_needs_every_season(database: Mock) -> None:
+    service = EvaluationService(database)
+
     with pytest.raises(MissingDataError, match="2025, 2026"):
-        EvaluationService(database).evaluate(2024, 2026)
+        service.evaluate(2024, 2026)

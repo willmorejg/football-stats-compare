@@ -72,12 +72,13 @@ def test_download_failure_keeps_the_previous_file(
 ) -> None:
     previous = tmp_path / "stats_team_week_1999.parquet"
     shutil.copy(FIXTURES / previous.name, previous)
+    source = NflverseSource(tmp_path)
 
     with (
         patch("urllib.request.urlopen", side_effect=failure),
         pytest.raises(SourceError, match="could not download"),
     ):
-        NflverseSource(tmp_path).team_stats(1999)
+        source.team_stats(1999)
 
     assert previous.read_bytes() == (FIXTURES / previous.name).read_bytes()
     assert list(tmp_path.iterdir()) == [previous]
@@ -85,6 +86,7 @@ def test_download_failure_keeps_the_previous_file(
 
 def test_unreadable_file_is_reported(tmp_path: Path) -> None:
     (tmp_path / "games.parquet").write_text("not parquet")
+    source = NflverseSource(tmp_path)
 
     with pytest.raises(SourceError, match="could not read"):
-        NflverseSource(tmp_path).games(1999)
+        source.games(1999)

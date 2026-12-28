@@ -144,7 +144,7 @@ class UnrecordedZeroCheck(IngestCheck):
     @staticmethod
     def _without(row: TeamGameStats, index: int) -> TeamGameStats:
         values = (*row.values[:index], None, *row.values[index + 1 :])
-        return replace(row, values=values)
+        return TeamGameStats(row.game_id, row.team_id, values)
 
 
 class MissingValueCheck(IngestCheck):

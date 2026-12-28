@@ -119,14 +119,17 @@ class Matchup:
     rest_difference: int = 0
 
     @classmethod
-    def from_game(cls, game: Game) -> Matchup:
-        """Describe a scheduled or completed game."""
+    def from_game(cls, game: Game, neutral_site: bool = False) -> Matchup:
+        """Describe a scheduled or completed game.
+
+        `neutral_site` marks the game as neutral even if the schedule does not.
+        """
         return cls(
             home_team_id=game.home_team_id,
             away_team_id=game.away_team_id,
             season=game.season,
             game_date=game.game_date,
-            neutral_site=game.neutral_site,
+            neutral_site=neutral_site or game.neutral_site,
             rest_difference=game.rest_difference,
         )
 

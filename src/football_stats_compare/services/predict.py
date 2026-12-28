@@ -1,7 +1,6 @@
 """Predicts the winner of one game."""
 
 from collections.abc import Callable
-from dataclasses import replace
 
 from football_stats_compare.compare.features import TeamHistory, build_features
 from football_stats_compare.compare.schedule import GameTime
@@ -83,10 +82,7 @@ class PredictionService:
         scheduled = [game for game in games if when.includes(game)]
         for game in scheduled:
             if (game.home_team_id, game.away_team_id) == (home.team_id, away.team_id):
-                matchup = Matchup.from_game(game)
-                return replace(
-                    matchup, neutral_site=neutral_site or matchup.neutral_site
-                )
+                return Matchup.from_game(game, neutral_site)
         return Matchup(
             home_team_id=home.team_id,
             away_team_id=away.team_id,
