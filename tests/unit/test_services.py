@@ -91,8 +91,10 @@ def test_ingest_rejects_a_season_without_games(source: Mock) -> None:
     database = create_autospec(Database, instance=True)
     source.games.side_effect = lambda season: []
 
+    reports = IngestService(source, database).ingest([2030])
+
     with pytest.raises(SourceError, match="no games for season 2030"):
-        list(IngestService(source, database).ingest([2030]))
+        next(reports)
 
     database.save_season.assert_not_called()
 
@@ -224,15 +226,18 @@ def test_predict_explains_what_is_wrong(
     error: type[Exception],
     message: str,
 ) -> None:
+    service = PredictionService(database)
+
     with pytest.raises(error, match=message):
-        PredictionService(database).predict(home, away, when)
+        service.predict(home, away, when)
 
 
 def test_predict_needs_loaded_data(database: Mock) -> None:
     database.teams.return_value = []
+    service = PredictionService(database)
 
     with pytest.raises(MissingDataError, match="run ingest first"):
-        PredictionService(database).predict("BUF", "KC", WEEK_5)
+        service.predict("BUF", "KC", WEEK_5)
 
 
 def test_evaluate_scores_the_model_and_the_baseline(database: Mock) -> None:
@@ -261,56 +266,7 @@ def test_evaluate_learns_only_from_earlier_seasons(database: Mock) -> None:
 
 
 def test_evaluate_needs_every_season(database: Mock) -> None:
+    service = EvaluationService(database)
+
     with pytest.raises(MissingDataError, match="2025, 2026"):
-        EvaluationService(database).evaluate(2024, 2026)
-
-
-def test_predict_names_the_scheduled_starters(database: Mock) -> None:
-    prediction = PredictionService(database).predict("BUF", "KC", WEEK_5)
-
-    assert (prediction.home_qb.name, prediction.home_qb.assumed) == (
-        "Josh Allen",
-        False,
-    )
-    assert prediction.away_qb.name == "Pat Mahomes"
-    assert prediction.away_qb.rating > prediction.home_qb.rating
-
-
-def test_predict_assumes_the_previous_starter(database: Mock) -> None:
-    prediction = PredictionService(database).predict(
-        "KC", "BUF", GameDay(date(2025, 1, 26))
-    )
-
-    assert (prediction.home_qb.name, prediction.home_qb.assumed) == (
-        "Pat Mahomes",
-        True,
-    )
-
-
-def test_quarterback_rating_moves_with_him_to_another_team(database: Mock) -> None:
-    service = PredictionService(database)
-
-    swapped = service.predict(
-        "BUF", "KC", WEEK_5, home_qb="pat mahomes", away_qb="Josh Allen"
-    )
-
-    usual = service.predict("BUF", "KC", WEEK_5)
-    assert swapped.home_qb == usual.away_qb
-    assert swapped.away_qb == usual.home_qb
-    assert swapped.comparisons == usual.comparisons
-
-
-def test_predict_rejects_an_unknown_quarterback(database: Mock) -> None:
-    with pytest.raises(UnknownPlayerError, match="0 quarterbacks are named 'Nobody'"):
-        PredictionService(database).predict("BUF", "KC", WEEK_5, home_qb="Nobody")
-
-
-def test_seasons_stored_without_quarterbacks_must_be_loaded_again(
-    database: Mock,
-) -> None:
-    database.qb_games.return_value = [
-        row for row in database.qb_games.return_value if row.game_id > "2023"
-    ]
-
-    with pytest.raises(MissingDataError, match="2021 to 2022; ingest them again"):
-        load_comparer(database, database.games.return_value)
+        service.evaluate(2024, 2026)

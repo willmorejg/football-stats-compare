@@ -74,6 +74,7 @@ class LogisticRegressionStrategy(PredictionStrategy):
             LogisticRegression(
                 alpha=regularisation, fit_intercept=False, max_iter=self.MAX_ITERATIONS
             ),
+            memory=None,
         )
 
     def _learn(self, examples: Sequence[Example]) -> None:
